@@ -5,6 +5,8 @@ import ApparelDetail from './ApparelDetail';
 import CustomTeeConfigurator from './CustomTeeConfigurator';
 import SmartImage from './SmartImage';
 import { useNavigate } from 'react-router-dom';
+import StarRating from './StarRating';                 // <-- add
+import { getRating } from '../../utils/ratings'; 
 
 // ── LOCAL SVGs (mirror lucide paths used by the reference) ──────────────────
 const makeIcon = (children) => {
@@ -216,7 +218,7 @@ const ColorDots = ({ product }) => {
   const shown = list.slice(0, MAX);
   const extra = list.length - shown.length;
   return (
-    <div className="ap-dots" aria-label={`Colors: ${list.map((c) => c.name).join(', ')}`}>
+    <div className="ap-dots" style={{ marginTop: 0 }} aria-label={`Colors: ${list.map((c) => c.name).join(', ')}`}>      
       {shown.map((c, i) => (
         <span key={`${c.hex}-${i}`} className="ap-dot" title={c.name} style={{ background: c.hex }} />
       ))}
@@ -249,6 +251,45 @@ const ProductThumb = ({ product }) => {
   );
 };
 
+const parsePrintAreas = (raw) => {
+  try { const a = typeof raw === 'string' ? JSON.parse(raw) : raw; return Array.isArray(a) ? a : []; } catch { return []; }
+};
+
+// first print area that has a photo: same maths as the detail page (admin stores the top-left corner)
+const placementPreview = (product) => {
+  const pa = parsePrintAreas(product.print_areas).find((a) => a && a.image);
+  if (!pa) return null;
+  const w = parseFloat(pa.w) || 20;
+  const h = parseFloat(pa.h) || w;
+  const img = String(pa.image).replace(/['"[\]]/g, '').trim();
+  return {
+    image: /^https?:\/\//i.test(img) ? img : resolveImage(img),
+    x: (parseFloat(pa.x) || 0) + w / 2,
+    y: (parseFloat(pa.y) || 0) + h / 2,
+    w, h,
+  };
+};
+
+const PlaceholderPreview = ({ product, preview, onClick }) => {
+  const [aspect, setAspect] = useState(1);
+  return (
+    <div onClick={onClick} style={{ width: '100%', height: 250, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
+      <div style={{ position: 'relative', aspectRatio: aspect, maxWidth: '100%', maxHeight: '100%', ...(aspect >= 1 ? { width: '100%' } : { height: '100%' }) }}>
+        <img
+          src={preview.image}
+          alt={product.name}
+          onLoad={(e) => setAspect(e.target.naturalWidth / e.target.naturalHeight || 1)}
+          style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
+        />
+        <div style={{ position: 'absolute', left: `${preview.x}%`, top: `${preview.y}%`, width: `${preview.w}%`, height: `${preview.h}%`, transform: 'translate(-50%, -50%)', boxSizing: 'border-box', border: '1.5px dashed #334155', background: 'rgba(255,255,255,0.35)', containerType: 'size', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '4cqmin' }}>
+          <span style={{ width: '44cqmin', height: '44cqmin', borderRadius: '50%', background: 'conic-gradient(#f59e0b, #ef4444, #0ea5e9, #16a34a, #f59e0b)' }} />
+          <span style={{ fontSize: '14cqmin', fontWeight: 800, lineHeight: 1.05, color: '#0f172a', textAlign: 'center' }}>YOUR<br />LOGO</span>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 // Map a raw DB product row into the shape used by the apparel card grid.
 const mapDbProduct = (p) => {
   const catId = categoryIdFor(p.subcategory_name);
@@ -256,6 +297,8 @@ const mapDbProduct = (p) => {
   const price = parseFloat(p.selling_price ?? p.dp ?? p.price);
   const orig = parseFloat(p.compare_at_price) > price ? parseFloat(p.compare_at_price) : null;
   const color = firstColor(p.colors);
+  const { rating, reviewCount } = getRating(p.id, p.rating, p.review_count);   // <-- add
+
   
   return {
     id: p.id,
@@ -281,13 +324,19 @@ const mapDbProduct = (p) => {
     detailDescription: (p.detail_page_description || '').trim(),
     originalPrice: orig,
     decoration_type: p.decoration_type ?? '',
-    moq: parseInt(p.moq,10) || 0
+    moq: parseInt(p.moq,10) || 0,
+    rating,
+    reviewCount,
   };
 };
 
-// ── APPAREL STOREFRONT SECTION (Global Customs, backed by DB) ──────────────
-export default function ApparelSection({ cart = [], handleApparelAdd, handleCustomTeeAdd, goToCart, embedded = false }) {
+const NO_TYPES = [];
 
+
+// ── APPAREL STOREFRONT SECTION (Global Customs, backed by DB) ──────────────
+export default function ApparelSection({ cart = [], handleApparelAdd, handleCustomTeeAdd, goToCart, embedded = false, types }) {
+
+  const typeIds = types || NO_TYPES;
   const [activeCategory, setActiveCategory] = useState('all');
   const [subcategories, setSubcategories] = useState([]);
   const [filters, setFilters] = useState({ color: [], size: [], brand: [], price: '' });
@@ -311,11 +360,11 @@ export default function ApparelSection({ cart = [], handleApparelAdd, handleCust
           const mapped = items
             .filter(p => Number(p.category_id) === 5)
             .map(mapDbProduct);
-          if (!cancelled  ) setProducts(mapped.length ? mapped : PRODUCTS);
+          if (!cancelled  ) setProducts(mapped.length ? mapped : PRODUCTS.map(p => ({ ...p, ...getRating(p.id) })));
         }
       } catch (err) {
         console.error('Failed to load apparel products:', err);
-        if(!cancelled) setProducts(PRODUCTS)
+        if(!cancelled) setProducts(PRODUCTS.map(p => ({ ...p, ...getRating(p.id) })));
       }
       finally{
         if(!cancelled) setIsLoading(false)
@@ -332,6 +381,8 @@ export default function ApparelSection({ cart = [], handleApparelAdd, handleCust
       .then(d => { if (d?.success) setSubcategories(d.apparelSubcategories || []); })
       .catch(() => {});
   }, [embedded]);
+
+  useEffect(() => { setPage(1); }, [typeIds]);
 
   const uniq = (arr) => [...new Set(arr)];
   const colorOptions = useMemo(() => uniq(products.flatMap(p => (p.colorList || []).map(c => c.name))).sort(), [products]);
@@ -352,14 +403,15 @@ export default function ApparelSection({ cart = [], handleApparelAdd, handleCust
     if (embedded) return products;
     const pr = priceOptions.find(o => o.label === filters.price);
     return products.filter(p => {
-      if (activeCategory !== 'all' && p.subcategoryId !== activeCategory) return false;
+      if (typeIds.length && !typeIds.includes(p.subcategoryId)) return false;
+      if (!types && activeCategory !== 'all' && p.subcategoryId !== activeCategory) return false;     
       if (filters.color.length && !(p.colorList || []).some(c => filters.color.includes(c.name))) return false;
       if (filters.size.length && !(p.sizeList || []).some(s => filters.size.includes(s))) return false;
       if (filters.brand.length && !filters.brand.includes(p.brand)) return false;
       if (pr && !(p.price >= pr.lo && p.price <= pr.hi)) return false;
       return true;
     });
-  }, [products, embedded, activeCategory, filters, priceOptions]);
+  }, [products, embedded, activeCategory, filters, priceOptions, typeIds, types]);
 
   const categoryCounts = useMemo(() => {
     const counts = { all: products.length };
@@ -419,6 +471,7 @@ export default function ApparelSection({ cart = [], handleApparelAdd, handleCust
 
    const renderCard = (product) => {
     const isFav = favorites.has(product.id);
+    const preview = placementPreview(product);
     return (
       <div key={product.id} className="product-card">
         <div className="card-top">
@@ -433,7 +486,9 @@ export default function ApparelSection({ cart = [], handleApparelAdd, handleCust
           </button>
         </div>
 
-        {product.image ? (
+        {preview?.image ? (
+          <PlaceholderPreview product={product} preview={preview} onClick={() => openDetail(product)} />
+        ) : product.image ? (
           <img
             src={product.image}
             alt={product.name}
@@ -446,11 +501,16 @@ export default function ApparelSection({ cart = [], handleApparelAdd, handleCust
         )}
 
         <div className="product-title" onClick={() => openDetail(product)} style={{ cursor: 'pointer' }}>{product.name}</div>
-        <div className="product-category">Apparel</div>
+<div className="product-category">Apparel</div>
+{product.rating > 0 && (
+  <div style={{ marginBottom: '10px' }}>
+    <StarRating rating={product.rating} count={product.reviewCount} size={18} />
+  </div>
+)}
 
         <div className="mini-filters">
-          <div className="mini-filter-row">
-            <span className="mini-filter-label">Colors</span>
+         <div className="mini-filter-row" style={{ justifyContent: 'flex-start', gap: 12 }}>
+            <span className="mini-filter-label" style={{ flex: '0 0 auto', width: 'auto' }}>Colors</span>
             <ColorDots product={product} />
           </div>
           {product.listDescription && (
@@ -528,11 +588,8 @@ export default function ApparelSection({ cart = [], handleApparelAdd, handleCust
 
       <div style={{ maxWidth: embedded ? 'none' : '1152px', margin: '0 auto', padding: embedded ? '0' : '24px 20px' }}>
 
-        
-        
-
         {/* ── Shop by category ── */}
-        {!embedded && (<>
+        {!embedded && !types && (<>
         <section style={{ marginBottom: '28px' }}>
           <h1 className='ap-heading' style={{ fontSize: '20px', fontWeight: 800, margin: '0 0 14px 0', letterSpacing: '-0.02em' }}>Shop by Category</h1>
           <div className="apparel-cat-grid">

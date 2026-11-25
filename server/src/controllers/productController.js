@@ -43,7 +43,9 @@ exports.getAllProducts = async (req, res) => {
       LEFT JOIN product_fitments pf ON pf.product_id = p.id
       LEFT JOIN carmake_tbl cmk ON cmk.id = pf.make_id
       LEFT JOIN carmodal_tbl cm ON cm.id = pf.model_id
-      LEFT JOIN product_print_areas ppa ON ppa.product_id = p.id
+      LEFT JOIN product_print_areas ppa
+        ON (ppa.style_name IS NULL AND ppa.product_id = p.id)
+        OR (ppa.style_name IS NOT NULL AND ppa.style_name = TRIM(p.display_name))
       WHERE p.status = 1 AND p.is_deleted = 0
     `);
 
@@ -123,6 +125,37 @@ exports.getAllProducts = async (req, res) => {
         // a JSON string, because ApparelSection's firstColor() does JSON.parse(String(...))
         if (colorsByProduct[pid]) product.colors = JSON.stringify(colorsByProduct[pid]);
       }
+    }
+
+        // storefront options (colors + patterns) per seat cover style, set in the admin
+    const empty = { leather: [], stitch: [], patterns: [] };
+    const names = [...new Set(
+      Array.from(productsMap.values())
+        .map(p => String(p.display_name || '').trim())
+        .filter(Boolean)
+    )];
+
+    const optsByStyle = {};
+    if (names.length) {
+      const [optRows] = await connection.query(
+        `SELECT display_name, leather_colors, stitch_colors, patterns
+         FROM product_style_options WHERE TRIM(display_name) IN (?)`, [names]);
+
+      const parse = (j) => {
+        try { const a = j ? JSON.parse(j) : []; return Array.isArray(a) ? a : []; }
+        catch { return []; }
+      };
+      for (const o of optRows) {
+        optsByStyle[String(o.display_name).trim().toLowerCase()] = {
+          leather:  parse(o.leather_colors),                       // [{name, hex}]
+          stitch:   parse(o.stitch_colors),                        // [{name, hex}]
+          patterns: parse(o.patterns).map(x => x.name).filter(Boolean), // ["Diamond", ...]
+        };
+      }
+    }
+    for (const product of productsMap.values()) {
+      const key = String(product.display_name || '').trim().toLowerCase();
+      product.store_options = optsByStyle[key] || empty;
     }
 
     res.json({ 

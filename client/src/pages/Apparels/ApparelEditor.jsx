@@ -3,6 +3,7 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { API_BASE_URL } from '../../config';
 import { primaryImageUrl } from '../../utils/productImages';   // add to the imports at the top
 import { compressImage } from '../../utils/compressImage';
+import { uploadLogo } from '../../utils/uploadLogo';
 
 // ── ICONS ────────────────────────────────────────────────────────────────────
 const makeIcon = (children) => {
@@ -21,10 +22,8 @@ const QrCodeIcon = makeIcon(<><rect x="3" y="3" width="7" height="7" rx="1"/><re
 const FileTextIcon = makeIcon(<><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/></>);
 const RotateIcon = makeIcon(<><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></>);
 
-
-const MAX_LOGO_MB = 15;
-const MAX_UPLOAD_MB = 4;
-const UPLOAD_TIMEOUT_MS = 60000;
+const MAX_LOGO_MB = 25;   
+const MAX_UPLOAD_MB = 8
 
 const readDraft = (key) => {
   try { return JSON.parse(localStorage.getItem(key)) || null; } catch { return null; }
@@ -32,7 +31,7 @@ const readDraft = (key) => {
 
 // ── INTERACTABLE LOGO (drag, corner-resize, rotate, crop — all bounded to the print area) ──
 const ACCENT = '#f97316';
-const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+export const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
 
 const frameSize = (t, aspect) => {
   const fullH = t.w / aspect;
@@ -61,7 +60,7 @@ const shrinkToFit = (t, aspect, PW, PH) => {
 const NO_CROP = { l: 0, t: 0, r: 0, b: 0 };
 const MIN_CROP_FRAME = 0.1; // keep at least 10% of the image
 
-const InteractableLogo = ({ logoSrc, parentRef, scale, onRemove, onChange, initialDesign }) => {
+export const InteractableLogo = ({ logoSrc, parentRef, scale, onRemove, onChange, initialDesign }) => {
   const [aspect, setAspect] = useState(1);
   const [t, setT] = useState(null); // { cx, cy, w, rot, crop } — px inside the print area
   const [cropMode, setCropMode] = useState(false);
@@ -265,7 +264,7 @@ const InteractableLogo = ({ logoSrc, parentRef, scale, onRemove, onChange, initi
 };
 
 // ── UPLOAD MODAL COMPONENT ───────────────────────────────────────────────────
-const UploadModal = ({ isOpen, onClose, onUpload, uploading }) => {
+export const UploadModal = ({ isOpen, onClose, onUpload, uploading, status }) => {
   const [isDragging, setIsDragging] = useState(false);
   const fileRef = useRef(null);
 
@@ -301,7 +300,7 @@ const UploadModal = ({ isOpen, onClose, onUpload, uploading }) => {
             <input type="file" ref={fileRef} onChange={handleFileSelect} accept="image/png,image/jpeg,image/webp,image/svg+xml" style={{ display: 'none' }} />
             
             <button onClick={() => fileRef.current?.click()} disabled={uploading} className="lum-btn-primary">
-              <UploadCloudIcon size={20} /> {uploading ? 'Uploading...' : 'Upload from this device'}
+              <UploadCloudIcon size={20} /> {uploading ? (status || 'Uploading...') : 'Upload from this device'}            
             </button>
             <button onClick={() => alert('Mobile scan coming soon!')} disabled={uploading} className="lum-btn-secondary">
               <QrCodeIcon size={20} /> Upload from phone
@@ -367,7 +366,8 @@ export default function ApparelEditor() {
   const [initialDesign, setInitialDesign] = useState(seed?.design || location.state?.savedDesign || null);
   const [isModalOpen, setIsModalOpen] = useState(!(seed?.logo || location.state?.savedLogo));
   const [uploading, setUploading] = useState(false);
-const printAreaRef = useRef(null);
+  const [uploadStatus, setUploadStatus] = useState('');
+  const printAreaRef = useRef(null);
   const [design, setDesign] = useState(null);
 
     // persist the logo (server URL only, never the blob) and its placement
@@ -445,60 +445,34 @@ const bgImage = useMemo(() => {
   const k = 1 / scale;
   const zoomBtn = { border: 'none', background: 'transparent', fontSize: 18, fontWeight: 700, width: 32, height: 32, cursor: 'pointer', color: '#0f172a' };
 
-  const handleUploadFile = async (file) => {
-
+const handleUploadFile = async (file) => {
   if (!file || uploading) return;
-
   if (file.size > MAX_LOGO_MB * 1024 * 1024) {
     alert(`Logo must be under ${MAX_LOGO_MB}MB. Yours is ${(file.size / 1024 / 1024).toFixed(1)}MB.`);
     return;
   }
-
   setUploading(true);
+  setUploadStatus('Optimizing image…');
+  let preview = null;
   try {
     const small = await compressImage(file);
-
-    if(small.size > MAX_UPLOAD_MB*1024*1024){
-      alert(`This image is still ${(small.size / 1024 / 1024).toFixed(1)}MB after optimizing. Please use a smaller or lower-resolution file.`);
+    if (small.size > MAX_UPLOAD_MB * 1024 * 1024) {
+      alert(`This image is still ${(small.size / 1024 / 1024).toFixed(1)}MB after optimizing. Please use a lower-resolution file.`);
       return;
     }
-
-    const preview = URL.createObjectURL(small);   
-    const form = new FormData();
-    form.append('file', small, small.name || file.name);
-    form.append('fileName', small.name || file.name);
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), UPLOAD_TIMEOUT_MS);
-    const res = await fetch(`${API_BASE_URL}/uploads/apparel-logo`, {
-      method: 'POST',
-      body: form,
-      signal: ctrl.signal,
-    }).finally(() => clearTimeout(timer));
-
-    const data = await res.json().catch(() => null);
-
-    if(res.status === 413){
-      alert('This file is too large for the server. Please use a smaller image.')
-      return;
-    }
-
-    if(!res.ok){
-      console.error('Upload failed:',res.status,data);
-      alert(data?.message || 'Upload failed. Check your connection.');
-      return;
-    }
-
-    if (data?.success) {
-      setInitialDesign(null);
-      setLogo({ url: data.url, preview });
-      setIsModalOpen(false);
-    } else {
-      alert(data?.message || 'Upload failed.');
-    }
+    preview = URL.createObjectURL(small);
+    setUploadStatus('Uploading… 0%');
+    const url = await uploadLogo(small, (p) => setUploadStatus(`Uploading… ${p}%`));
+    setInitialDesign(null);
+    setLogo({ url, preview });
+    setIsModalOpen(false);
+    window.scrollTo({ top: 0, behavior: 'auto' });   // add
   } catch (err) {
-    alert(err?.name === 'AbortError' ? 'Upload timed out. Please try again.' : 'Upload failed. Check your connection.');
+    if (preview) URL.revokeObjectURL(preview);
+    alert(err?.message || 'Upload failed. Please check your connection and try again.');
   } finally {
     setUploading(false);
+    setUploadStatus('');
   }
 };
 
@@ -517,11 +491,16 @@ const bgImage = useMemo(() => {
   if (!product) return null;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', background: '#f1f5f9', fontFamily: "'Inter', sans-serif" }}>
-      <style>{`
+      <div style={{ position: 'fixed', inset: 0, zIndex: 1000, display: 'flex', flexDirection: 'column', height: '100dvh', background: '#f1f5f9', fontFamily: "'Inter', sans-serif" }}>      <style>{`
         .editor-container { display: flex; flex: 1; overflow: hidden; }
         .editor-sidebar { width: 80px; background: #fff; border-right: 1px solid #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 20px 0; gap: 24px; z-index: 5; }
         .editor-main { flex: 1; position: relative; display: flex; align-items: center; justify-content: center; padding: 40px; }
+        .editor-nav { padding: 0 10px !important; }
+        .editor-title { min-width: 0; max-width: 90px; }
+        .editor-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .editor-nav-actions { gap: 8px !important; }
+        .editor-nav-actions button { padding: 8px 12px !important; font-size: 13px !important; white-space: nowrap; }
+        .editor-nav-actions > span { font-size: 14px !important; }
         
         .tool-btn { display: flex; flex-direction: column; align-items: center; color: #64748b; background: none; border: none; cursor: pointer; transition: color 0.2s; }
         .tool-btn:hover, .tool-btn.active { color: #38bdf8; }
@@ -547,17 +526,17 @@ const bgImage = useMemo(() => {
       `}</style>
 
       {/* ── TOP NAVBAR ── */}
-      <div style={{ height: '64px', background: '#fff', borderBottom: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 20px', zIndex: 10 }}>
+      <div className="editor-nav" style={{ height: '64px', background: '#fff', borderBottom: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 20px', zIndex: 10 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
           <button onClick={() => navigate(-1)} style={{ background: '#f1f5f9', border: 'none', borderRadius: '50%', width: 36, height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: '#475569' }}>
             <ArrowLeftIcon size={18} />
           </button>
-          <div style={{ display: 'flex', flexDirection: 'column' }}>
+          <div className="editor-title" style={{ display: 'flex', flexDirection: 'column' }}>
             <span style={{ fontWeight: 800, fontSize: '15px', color: '#0f172a', lineHeight: 1.2 }}>{product.name}</span>
             <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>Editing {placement?.label || 'Front'}</span>
           </div>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+        <div className='editor-nav-actions' style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
             <button onClick={() => setShowPreview(true)} style={{ background: '#fff', color: '#0f172a', border: '1px solid #cbd5e1', padding: '10px 18px', borderRadius: 8, fontWeight: 700, fontSize: 14, cursor: 'pointer' }}>
             Preview
           </button>
@@ -654,6 +633,7 @@ const bgImage = useMemo(() => {
         onClose={() => setIsModalOpen(false)} 
         onUpload={handleUploadFile} 
         uploading={uploading} 
+        status={uploadStatus}
       />
 
       <PreviewModal
@@ -668,3 +648,4 @@ const bgImage = useMemo(() => {
     </div>
   );
 }
+

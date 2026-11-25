@@ -2,9 +2,42 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import './CartPage.css';
 import { API_BASE_URL } from '../config';
-import {DesignOnShirt} from '../components/Apparel/DesignPreview.jsx';
+import { DesignOnShirt } from '../components/Apparel/DesignPreview.jsx';
 import DesignPreviewModal, { canPreviewDesign } from '../components/Apparel/DesignPreviewModal';
 import QuantityDrawer from '../components/Apparel/QuantityDrawer.jsx';
+
+const EmbroideryPreviewModal = ({ item, onClose }) => {
+  const [i, setI] = useState(0);
+  if (!item) return null;
+  const pls = (item.embroidery && item.embroidery.placements) || [];
+  const p = pls[Math.min(i, pls.length - 1)];
+  if (!p) return null;
+  return (
+    <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,.65)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 560, maxHeight: '90vh', overflowY: 'auto' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 20px', borderBottom: '1px solid #e2e8f0' }}>
+          <strong style={{ fontSize: 17 }}>Preview – {item.name}</strong>
+          <button onClick={onClose} aria-label="Close" style={{ border: 'none', background: '#f1f5f9', borderRadius: '50%', width: 32, height: 32, cursor: 'pointer', fontSize: 18 }}>×</button>
+        </div>
+        {pls.length > 1 && (
+          <div style={{ display: 'flex', gap: 8, padding: '12px 20px 0' }}>
+            {pls.map((pl, idx) => (
+              <button key={pl.id} onClick={() => setI(idx)} style={{ padding: '6px 16px', borderRadius: 999, border: `2px solid ${idx === i ? '#3a1fd8' : '#cbd5e1'}`, background: idx === i ? '#f3f0ff' : '#fff', color: idx === i ? '#3a1fd8' : '#0f172a', fontWeight: 600, fontSize: 13, cursor: 'pointer' }}>{pl.label}</button>
+            ))}
+          </div>
+        )}
+        <div style={{ padding: 20, background: '#f8fafc', marginTop: 12 }}>
+          <div style={{ maxWidth: 480, margin: '0 auto' }}>
+            <DesignOnShirt bgImage={p.bgImage} area={p.area} design={p.design} logoSrc={p.logoUrl} />
+          </div>
+        </div>
+        <div style={{ padding: '12px 20px', fontSize: 14 }}>
+          <strong>Embroidery color:</strong> {item.embroidery.threadColor || '—'}
+        </div>
+      </div>
+    </div>
+  );
+};
 
 const CartPage = () => {
   const navigate = useNavigate();
@@ -18,6 +51,8 @@ const CartPage = () => {
       return [];
     }
   });
+
+  const [embPreview, setEmbPreview] = useState(null);
 
   // Read extraCharge from sessionStorage (set when coming from CRM payment link)
   const [extraCharge, setExtraCharge] = useState(() => {
@@ -50,7 +85,7 @@ const CartPage = () => {
   const [previewItem, setPreviewItem] = useState(null);
   const [timeRemaining, setTimeRemaining] = useState(null);
 
-    // TODO: change to your real editor route
+  // TODO: change to your real editor route
   const apparelEditorRoute = (productId) => `/sales/crm/apparel/editor/${productId}`;
 
   const handleEditApparel = (item) => {
@@ -70,16 +105,33 @@ const CartPage = () => {
     });
   };
 
-    const handleSaveApparelQty = (cartItemId, { sizes, total, each, lineTotal, base }) => {
+    const handleEditEmbroidered = (item) => {
+    const emb = item.embroidery;
+    const fee = Number(emb.fee) || 0;
+    const { embroidery, cartItemId, qty, ...rest } = item;
+    navigate(`/sales/crm/seat-covers/customize/${item.id}`, {
+      state: {
+        // the editor and options pages expect the BASE price, so take the embroidery fee back off
+        product: { ...rest, price: item.price - fee, originalPrice: item.originalPrice ? item.originalPrice - fee : null },
+        returnTo: '/sales/crm/cart',
+        saved: emb,
+        initial: { color: item.selectedColor, stitching: item.selectedStitching, pattern: item.selectedPattern },
+        editingCartItemId: item.cartItemId,
+        initialQty: item.qty,
+      },
+    });
+  };
+
+  const handleSaveApparelQty = (cartItemId, { sizes, total, each, lineTotal, base }) => {
     setCart((prev) => prev.map((it) =>
       it.cartItemId === cartItemId
         ? {
-            ...it,
-            price: lineTotal,
-            originalPrice: Math.round(base * total * 100) / 100,
-            totalPieces: total,
-            apparel: { ...it.apparel, sizes, unitPrice: each },
-          }
+          ...it,
+          price: lineTotal,
+          originalPrice: Math.round(base * total * 100) / 100,
+          totalPieces: total,
+          apparel: { ...it.apparel, sizes, unitPrice: each },
+        }
         : it
     ));
     setQtyEditId(null);
@@ -87,7 +139,7 @@ const CartPage = () => {
 
   // On mount: check for crm_data param and pre-fill cart
   // On mount: check for invoiceId param and fetch cart from the server
-// ── HELPER FUNCTIONS TO PREVENT NaN ERRORS ──
+  // ── HELPER FUNCTIONS TO PREVENT NaN ERRORS ──
   const cleanPrice = (val) => {
     if (!val) return 0;
     const parsed = parseFloat(String(val).replace(/[^0-9.]/g, ''));
@@ -116,21 +168,21 @@ const CartPage = () => {
       parts.forEach(part => {
         if (part.includes('Color:')) {
           const val = part.split('Color:')[1].trim().toLowerCase();
-          if (['1','black'].includes(val)) color = 'black';
-          else if (['2','white'].includes(val)) color = 'white';
-          else if (['3','orange'].includes(val)) color = 'orange';
-          else if (['4','yellow'].includes(val)) color = 'yellow';
-          else if (['5','red'].includes(val)) color = 'red';
-          else if (['6','blue'].includes(val)) color = 'blue';
+          if (['1', 'black'].includes(val)) color = 'black';
+          else if (['2', 'white'].includes(val)) color = 'white';
+          else if (['3', 'orange'].includes(val)) color = 'orange';
+          else if (['4', 'yellow'].includes(val)) color = 'yellow';
+          else if (['5', 'red'].includes(val)) color = 'red';
+          else if (['6', 'blue'].includes(val)) color = 'blue';
           else color = val;
         }
         if (part.includes('Pattern:')) {
           const val = part.split('Pattern:')[1].trim().toLowerCase();
-          if (['1','hexagon'].includes(val)) pattern = 'Hexagon';
-          else if (['2','diamond'].includes(val)) pattern = 'Diamond';
-          else if (['3','chevron'].includes(val)) pattern = 'Chevron';
-          else if (['4','leaf'].includes(val)) pattern = 'Leaf';
-          else if (['5','custom'].includes(val)) pattern = 'Custom';
+          if (['1', 'hexagon'].includes(val)) pattern = 'Hexagon';
+          else if (['2', 'diamond'].includes(val)) pattern = 'Diamond';
+          else if (['3', 'chevron'].includes(val)) pattern = 'Chevron';
+          else if (['4', 'leaf'].includes(val)) pattern = 'Leaf';
+          else if (['5', 'custom'].includes(val)) pattern = 'Custom';
           else pattern = val.charAt(0).toUpperCase() + val.slice(1);
         }
       });
@@ -161,25 +213,25 @@ const CartPage = () => {
         const normalizedItems = parsedItems.map(item => {
           // Fallback parsing just in case attributes were saved as strings
           const legacy = parseLegacySpecs(item.covers || item.description || item.specs);
-          
+
           return {
             id: item.id,
             cartItemId: item.id,
             name: item.name || 'Unknown Item',
-            
+
             // ✅ SANITIZED MATH VALUES: No more NaN crashes!
             price: cleanPrice(item.price),
             originalPrice: cleanPrice(item.originalPrice || item.price),
             qty: cleanQty(item.quantity || item.qty),
-            
+
             type: item.type || 'P',
             image: item.img || item.image || '',
-            
+
             // ✅ ROBUST ATTRIBUTES: Checks new format, old format, and legacy strings
             leatherColor: item.leatherColor || item.selectedColor || legacy.color || '',
-            stitchColor: item.stitchColor || item.selectedStitching || legacy.color || '', 
+            stitchColor: item.stitchColor || item.selectedStitching || legacy.color || '',
             pattern: item.pattern || item.selectedPattern || legacy.pattern || '',
-            
+
             covers: item.covers || '-',
             description: item.description || '',
             location: item.location || '-',
@@ -206,7 +258,7 @@ const CartPage = () => {
             const dd = JSON.parse(inv.discount_details);
             cumulativeScheduledDiscount = Number(dd.cumulativeScheduledDiscount) || 0;
             loadedOfferExpiry = dd.offerExpiry || null;
-          } catch (e) {}
+          } catch (e) { }
         }
         if (cumulativeScheduledDiscount > 0) {
           const sd = { amount: cumulativeScheduledDiscount, label: 'Scheduled Discount' };
@@ -270,7 +322,7 @@ const CartPage = () => {
     setCart(prevCart => prevCart.filter(item => item.cartItemId !== cartItemId && item.id !== cartItemId));
   };
 
-// --- HYBRID CART CALCULATIONS ---
+  // --- HYBRID CART CALCULATIONS ---
 
   const physicalItems = cart.filter(item => item.type !== 'M' && item.type !== 'L');
   const digitalItems = cart.filter(item => item.type === 'M' || item.type === 'L');
@@ -297,14 +349,15 @@ const CartPage = () => {
   const crmDiscountAmount = crmDiscount?.amount || 0;
   const scheduledDiscountAmount = !isOfferExpired ? (scheduledDiscount?.amount || 0) : 0;
   const totalDiscount = itemLevelDiscount + crmDiscountAmount + scheduledDiscountAmount;
-  
+
   const totalMRP = physicalOriginalTotal + digitalTotal + (extraCharge?.amount || 0);
   const subtotal = totalMRP - totalDiscount; // Deduct discounts BEFORE Subtotal so UI makes sense
 
   const TAX_RATE = 0.08;
   const tax = physicalTotal * TAX_RATE; // Tax applied to discounted subtotal
   const orderTotal = subtotal + tax + shipping;
-
+  const embroideryUnits = physicalItems.reduce((n, i) => n + (i.embroidery ? i.qty : 0), 0);
+  const embroideryTotal = physicalItems.reduce((s, i) => s + (i.embroidery ? (Number(i.embroidery.fee) || 0) * i.qty : 0), 0);
 
   const getDigitalLabel = (item) => {
     if (item.type === 'M') return 'Membership';
@@ -328,6 +381,12 @@ const CartPage = () => {
       .map(([s, q]) => `${s} ×${q}`)
       .join(', ');
   };
+
+  const getSeatAttrs = (item) => ({
+    leather: item.leatherColor || item.selectedColor || '',
+    stitch: item.stitchColor || item.selectedStitching || '',
+    pattern: item.pattern || item.selectedPattern || '',
+  });
 
   return (
     <div className="cart-page-wrapper">
@@ -411,10 +470,85 @@ const CartPage = () => {
                     {/* Checkbox */}
                     <input type="checkbox" className="item-checkbox" defaultChecked />
 
-                    {item.isCustomApparel ? (
+                                        {item.embroidery ? (() => {
+                      const emb = item.embroidery;
+                      const pls = emb.placements || [];
+                      const first = pls[0];
+                      const fee = Number(emb.fee) || 0;
+                      const base = item.price - fee;
+                      const { leather, stitch, pattern } = getSeatAttrs(item);
+                      const id = item.cartItemId || item.id;
+                      return (
+                        <>
+                          <div className="item-img-wrapper" style={{ cursor: 'default', height: 'auto', alignSelf: 'flex-start', overflow: 'hidden', position: 'relative' }}>
+                            {first && first.design && first.area && first.bgImage ? (
+                              <DesignOnShirt bgImage={first.bgImage} area={first.area} design={first.design} logoSrc={first.logoUrl} />
+                            ) : (
+                              <img src={item.image || 'https://placehold.co/300x300/f3f4f6/9ca3af?text=Seat+Cover'} alt={item.name} />
+                            )}
+                            {pls.length > 1 && (
+                              <span style={{ position: 'absolute', left: 6, bottom: 6, background: '#0f172a', color: '#fff', fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 99 }}>{pls.length} placements</span>
+                            )}
+                          </div>
+
+                          <div className="item-info">
+                            <div className="item-top-row">
+                              <div className="item-meta">
+                                <div className="item-title">{item.name}</div>
+                                <div className="item-category">
+                                  {pattern ? `${pattern} Pattern · ` : ''}Premium Seat Cover
+                                </div>
+                                <div className="item-attrs" style={{ display: 'flex', flexDirection: 'column', gap: 2, marginTop: 6, fontSize: 13 }}>
+                                  <span><strong>Option:</strong> {pls.map((p) => p.label).join(' + ')} with Logo</span>
+                                  {leather && <span style={{ textTransform: 'capitalize' }}><strong>Leather:</strong> {leather}</span>}
+                                  {stitch && <span style={{ textTransform: 'capitalize' }}><strong>Stitch:</strong> {stitch}</span>}
+                                  {emb.threadColor && (
+                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                                      <strong>Embroidery:</strong>
+                                      {emb.threadHex && <i style={{ width: 12, height: 12, borderRadius: '50%', background: emb.threadHex, border: '1px solid #cbd5e1', display: 'inline-block' }} />}
+                                      {emb.threadColor}
+                                    </span>
+                                  )}
+                                  <span><strong>Quantity:</strong> {item.qty}</span>
+                                </div>
+                                <div style={{ marginTop: 8, fontSize: 15 }}>
+                                  <strong style={{ fontSize: 18 }}>${base.toFixed(2)}</strong>
+                                  {fee > 0 && <> + ${fee.toFixed(2)} <span style={{ color: '#64748b' }}>(Embroidery)</span></>}
+                                </div>
+                                <div style={{ display: 'inline-block', marginTop: 8, background: '#eeebff', borderRadius: 12, padding: '8px 16px', color: '#3a1fd8', fontWeight: 700 }}>
+                                  Total ({item.qty}): <span style={{ fontSize: 22, fontWeight: 800 }}>${(item.price * item.qty).toFixed(2)}</span>
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="item-actions-row">
+                              <div className="cart-qty-control">
+                                <button className="qty-btn" onClick={() => handleUpdateQty(id, -1)}>−</button>
+                                <span className="qty-value">{item.qty}</span>
+                                <button className="qty-btn" onClick={() => handleUpdateQty(id, 1)}>+</button>
+                              </div>
+                              <div className="action-links">
+                                <button className="action-btn delete" onClick={() => handleRemoveItem(id)}>
+                                  <TrashIcon size={14} /><span>Delete</span>
+                                </button>
+                                <button className="action-btn" onClick={() => setEmbPreview(item)}>
+                                  <EyeIcon size={14} /><span>Preview</span>
+                                </button>
+                                <button className="action-btn" onClick={() => handleEditEmbroidered(item)}>
+                                  <EditIcon size={14} /><span>Edit design</span>
+                                </button>
+                                <button className="action-btn" onClick={() => navigate('/sales/crm/all')}>
+                                  <SearchIcon size={14} /><span>Shop More</span>
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        </>
+                      );
+                    })() : item.isCustomApparel ? (
                       <>
                         {/* Image */}
-                         <div className="item-img-wrapper" style={{ cursor: 'default', height: 'auto', alignSelf: 'flex-start', overflow: 'hidden' }}>
+                        <div className="item-img-wrapper" style={{ cursor: 'default', height: 'auto', alignSelf: 'flex-start', overflow: 'hidden' }}>
                           {item.apparel?.design && item.apparel?.area && (item.apparel.bgImage || item.image) ? (
                             <DesignOnShirt
                               bgImage={item.apparel.bgImage || item.image}
@@ -440,13 +574,16 @@ const CartPage = () => {
                                 {item.apparel && item.apparel.color && (
                                   <span style={{ textTransform: 'capitalize' }}><strong>Color:</strong> {item.apparel.color}</span>
                                 )}
+                                {item.apparel && !item.apparel.decoration && (
+                                  <span style={{ color: '#64748b' }}><strong>Customization:</strong> Not Selected</span>
+                                )}
                                 {item.apparel && item.apparel.decoration && (
                                   <span><strong>Decoration:</strong> {item.apparel.decoration} · {item.apparel.placement}</span>
                                 )}
                                 {apparelSizeSummary(item.apparel) && (
                                   <span><strong>Sizes:</strong> {apparelSizeSummary(item.apparel)}</span>
                                 )}
-                                
+
                                 {item.apparel && item.apparel.notes && (
                                   <span style={{ color: '#64748b' }}><strong>Notes:</strong> {item.apparel.notes}</span>
                                 )}
@@ -486,7 +623,7 @@ const CartPage = () => {
                                   <span>Preview</span>
                                 </button>
                               )}
-                               <button className="action-btn" onClick={() => handleEditApparel(item)}>
+                              <button className="action-btn" onClick={() => handleEditApparel(item)}>
                                 <EditIcon size={14} />
                                 <span>Edit design</span>
                               </button>
@@ -519,35 +656,33 @@ const CartPage = () => {
                                 {item.name}
                               </div>
                               <div className="item-category">
-                                Premium Seat Cover {item.selectedPattern ? `· ${item.selectedPattern}` : ''}
+                               Premium Seat Cover {(item.selectedPattern || item.pattern) ? `· ${item.selectedPattern || item.pattern}` : ''}
                               </div>
 
-                              {(item.leatherColor || item.stitchColor || item.pattern || item.covers) && (
-                                <div className="item-attrs" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginTop: '4px', fontSize: '13px' }}>
-                                  
-                                  {item.leatherColor && (
-                                    <>
-                                      <span style={{ textTransform: 'capitalize' }}><strong>Leather:</strong> {item.leatherColor}</span>
-                                      <span style={{ color: '#cbd5e1' }}>|</span>
-                                    </>
-                                  )}
-                                  
-                                  {item.stitchColor && (
-                                    <>
-                                      <span style={{ textTransform: 'capitalize' }}><strong>Stitch:</strong> {item.stitchColor}</span>
-                                      <span style={{ color: '#cbd5e1' }}>|</span>
-                                    </>
-                                  )}
-                                  
-                                  {item.pattern && (
-                                    <span style={{ textTransform: 'capitalize' }}><strong>Pattern:</strong> {item.pattern}</span>
-                                  )}
+                              {(() => {
+                                const { leather, stitch, pattern } = getSeatAttrs(item);
+                                const parts = [
+                                  leather && <span key="l" style={{ textTransform: 'capitalize' }}><strong>Leather:</strong> {leather}</span>,
+                                  stitch && <span key="s" style={{ textTransform: 'capitalize' }}><strong>Stitch:</strong> {stitch}</span>,
+                                  pattern && <span key="p" style={{ textTransform: 'capitalize' }}><strong>Pattern:</strong> {pattern}</span>,
+                                ].filter(Boolean);
 
-                                  {!item.leatherColor && !item.pattern && item.covers !== '-' && (
-                                    <span style={{ color: '#64748b' }}>{item.covers}</span>
-                                  )}
-                                </div>
-                              )}
+                                if (parts.length === 0 && item.covers && item.covers !== '-') {
+                                  parts.push(<span key="c" style={{ color: '#64748b' }}>{item.covers}</span>);
+                                }
+                                if (parts.length === 0) return null;
+
+                                return (
+                                  <div className="item-attrs" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginTop: '4px', fontSize: '13px' }}>
+                                    {parts.map((p, i) => (
+                                      <React.Fragment key={i}>
+                                        {i > 0 && <span style={{ color: '#cbd5e1' }}>|</span>}
+                                        {p}
+                                      </React.Fragment>
+                                    ))}
+                                  </div>
+                                );
+                              })()}
 
                             </div>
 
@@ -758,6 +893,13 @@ const CartPage = () => {
                   <span>${(physicalTotal + digitalTotal + (extraCharge?.amount || 0)).toFixed(2)}</span>
                 </div>
 
+                {embroideryTotal > 0 && (
+                  <div className="summary-row" style={{ color: '#64748b', fontSize: 13 }}>
+                    <span>Incl. embroidery (Logo ×{embroideryUnits})</span>
+                    <span>${embroideryTotal.toFixed(2)}</span>
+                  </div>
+                )}
+
                 <div className="summary-row">
                   <span>Shipping</span>
                   {shipping === 0 ? (
@@ -816,8 +958,8 @@ const CartPage = () => {
 
       <QuantityDrawer
         item={cart.find((i) => i.cartItemId === qtyEditId) || null}
-       onClose={() => setQtyEditId(null)}
-       onSave={(r) => handleSaveApparelQty(qtyEditId, r)}
+        onClose={() => setQtyEditId(null)}
+        onSave={(r) => handleSaveApparelQty(qtyEditId, r)}
         onBrowseSimilar={() => navigate('/sales/crm/all')}
       />
 
@@ -828,10 +970,15 @@ const CartPage = () => {
       />
 
 
-     </div>
-   );
- };
-    
+      <EmbroideryPreviewModal 
+        key={embPreview ? embPreview.cartItemId : 'none'} 
+        item={embPreview} onClose={() => setEmbPreview(null)} 
+      />
+
+    </div>
+  );
+};
+
 
 /* ---- ICONS ---- */
 const CartIcon = ({ size = 24 }) => (

@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { HeartIcon, CartIcon } from './Icons';
+import { SEAT_COLORS, SEAT_PATTERNS } from './seatCoverOptions';
+import StarRating from './StarRating';   // <-- add this
 
 const Swatch = ({ color, border, active, onClick }) => (
   <div onClick={onClick} style={{ backgroundColor: color, width: '20px', height: '20px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', border: border ? '1px solid #d1d5db' : '1px solid transparent', outline: active ? `2px solid #3b28cc` : 'none', outlineOffset: '2px', cursor: 'pointer' }}>
@@ -65,21 +67,26 @@ const ColorInfoTooltip = () => {
   );
 };
 
-const AVAILABLE_COLORS = [
-  { name: 'black', hex: '#000000' },
-  { name: 'gray', hex: '#94a3b8' },
-  { name: 'blue', hex: '#3b82f6' }
-];
+// const AVAILABLE_COLORS = [
+//   { name: 'black', hex: '#000000' },
+//   { name: 'gray', hex: '#94a3b8' },
+//   { name: 'blue', hex: '#3b82f6' }
+// ];
 
-const AVAILABLE_PATTERNS = ['Hexagon', 'Diamond', 'Chevron', 'Leaf', 'Custom'];
+// const AVAILABLE_PATTERNS = ['Hexagon', 'Diamond', 'Chevron', 'Leaf', 'Custom'];
 
 const ProductCard = ({ product, getVariantQty, wishlist, handleUpdateQty, toggleWishlist, handleAddToCart, onClickImage }) => {
   const isFavorited = wishlist[product.id];
   
+  const so = product.storeOptions || {};
+const leatherOptions = so.leather && so.leather.length ? so.leather : SEAT_COLORS;
+const stitchOptions  = so.stitch  && so.stitch.length  ? so.stitch  : SEAT_COLORS;
+const patternOptions = so.patterns && so.patterns.length ? so.patterns : SEAT_PATTERNS;
+
   // Track all three variant choices
-  const [selectedColor, setSelectedColor] = useState('black');
-  const [selectedStitching, setSelectedStitching] = useState('black');
-  const [selectedPattern, setSelectedPattern] = useState('Diamond');
+const [selectedColor, setSelectedColor] = useState(leatherOptions[0].name);
+const [selectedStitching, setSelectedStitching] = useState(stitchOptions[0].name);
+const [selectedPattern, setSelectedPattern] = useState(patternOptions[0]);
   
   // Get cart quantity for this specific variant combo
   const qty = getVariantQty(product.id, selectedColor, selectedStitching, selectedPattern);
@@ -96,31 +103,35 @@ const ProductCard = ({ product, getVariantQty, wishlist, handleUpdateQty, toggle
       <img src={product.image} alt={product.name} className="product-image" onClick={onClickImage} onError={(e) => { e.target.onerror = null; e.target.src = 'https://placehold.co/300x300/f3f4f6/9ca3af?text=No+Img'; }} />
 
       <div className="product-title" onClick={onClickImage} style={{ cursor: 'pointer' }}>{product.name}</div>
-      <div className="product-category">{product.category}</div>
-
+<div className="product-category">{product.category}</div>
+{product.rating > 0 && (
+  <div style={{ marginBottom: '10px' }}>
+    <StarRating rating={product.rating} count={product.reviewCount} size={18} />
+  </div>
+)}
       <div className="mini-filters">
         
         {/* Faux Leather Color row */}
-        <div className="mini-filter-row">
-          <span className="mini-filter-label" style={{ display: 'flex', alignItems: 'center' }}>
-            Faux Leather Color
-            <ColorInfoTooltip />
-          </span>
-          <div className="mini-filter-options" style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-            {AVAILABLE_COLORS.map(c => (
-              <Swatch key={c.name} color={c.hex} border={c.name === 'white'} active={selectedColor === c.name} onClick={(e) => { e.stopPropagation(); setSelectedColor(c.name); }} />
+        <div className="mini-filter-row" style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-start', gap: '8px' }}>
+  <span className="mini-filter-label" style={{ display: 'flex', alignItems: 'center', flex: '0 0 124px' }}>
+    Faux Leather Color
+    <ColorInfoTooltip />
+  </span>
+  <div className="mini-filter-options" style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', justifyContent: 'flex-start', marginLeft: 0, flex: '0 1 auto' }}>
+            {leatherOptions.map(c => (
+              <Swatch key={c.name} color={c.hex} border={String(c.name).toLowerCase() === 'white'} active={selectedColor === c.name} onClick={(e) => { e.stopPropagation(); setSelectedColor(c.name); }} />
             ))}
           </div>
         </div>
 
         {/* Stitching Color row */}
-        <div className="mini-filter-row" style={{ marginTop: '10px' }}>
-          <span className="mini-filter-label" style={{ display: 'flex', alignItems: 'center' }}>
-            Stitching Color
-            <ColorInfoTooltip />
-          </span>
-          <div className="mini-filter-options" style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-            {AVAILABLE_COLORS.map(c => (
+        <div className="mini-filter-row" style={{ marginTop: '10px', display: 'flex', alignItems: 'center', justifyContent: 'flex-start', gap: '8px' }}>
+  <span className="mini-filter-label" style={{ display: 'flex', alignItems: 'center', flex: '0 0 124px' }}>
+    Stitching Color
+    <ColorInfoTooltip />
+  </span>
+  <div className="mini-filter-options" style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', justifyContent: 'flex-start', marginLeft: 0, flex: '0 1 auto' }}>
+            {stitchOptions.map(c => (
               <Swatch key={`stitch-${c.name}`} color={c.hex} border={c.name === 'white'} active={selectedStitching === c.name} onClick={(e) => { e.stopPropagation(); setSelectedStitching(c.name); }} />
             ))}
           </div>
@@ -130,7 +141,7 @@ const ProductCard = ({ product, getVariantQty, wishlist, handleUpdateQty, toggle
         <div className="mini-filter-row" style={{ marginTop: '10px', alignItems: 'center' }}>
           <span className="mini-filter-label">Patterns</span>
           <div className="mini-filter-options" style={{ display: 'flex', gap: '6px', overflowX: 'auto', whiteSpace: 'nowrap', paddingBottom: '4px', scrollbarWidth: 'thin' }}>
-            {AVAILABLE_PATTERNS.map(pattern => (
+            {patternOptions.map(pattern => (
               <button
                 type="button"
                 key={pattern}

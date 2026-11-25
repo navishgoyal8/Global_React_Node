@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect, useRef } from 'react';
 import { toSafeHtml } from '../../utils/richText';
 import { parseImageEntries } from '../../utils/productImages';
 import SmartImage from './SmartImage';
+import { getRating } from '../../utils/ratings';   // <-- add
 
 // ── LOCAL SVGs (mirror lucide paths used in the reference) ──────────────────
 const makeIcon = (children) => {
@@ -143,16 +144,8 @@ const BOTTOM_STRIP = [
   { icon: BadgeCheckIcon, title: 'Satisfaction Guaranteed', desc: 'Love it or get your money back' },
 ];
 
-const RATING_BREAKDOWN = [
-  { stars: 5, count: 73 },
-  { stars: 4, count: 17 },
-  { stars: 3, count: 4 },
-  { stars: 2, count: 1 },
-  { stars: 1, count: 1 },
-];
-
 const Stars = ({ rating = 4.5, size = 14 }) => {
-  const full = Math.floor(rating);
+  const full = Math.round(rating);
   return (
     <div style={{ display: 'flex', gap: 2 }}>
       {Array.from({ length: 5 }).map((_, i) => (
@@ -176,6 +169,20 @@ export default function ApparelDetail({ product, onBack, cart = [], handleAppare
   console.log('ApparelDetail render', product);
   const category = product && product.category ? product.category : 'shirts';
   const productName = (product && product.name) || 'Global Customs Apparel Item';
+  const { rating, reviewCount } = getRating(
+  product && product.id,
+  product && product.rating,
+  product && (product.review_count ?? product.reviewCount)
+);
+
+// Placeholder star distribution scaled to this product's review count.
+// Replace with real data when the admin field exists.
+const ratingBreakdown = (() => {
+  const shares = [0.76, 0.18, 0.04, 0.015, 0.005];
+  const counts = shares.map(s => Math.round(reviewCount * s));
+  counts[0] += reviewCount - counts.reduce((a, b) => a + b, 0);   // keep the total exact
+  return [5, 4, 3, 2, 1].map((stars, i) => ({ stars, count: Math.max(0, counts[i]) }));
+})();
   const detailHtml = useMemo(() => toSafeHtml(product && product.detailDescription), [product]);
   const features = FEATURES_BY_CAT[category] || FEATURES_BY_CAT.shirts;
 
@@ -586,7 +593,7 @@ const gallery = useMemo(() => {
 
             <div className="ad-rate">
               <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Stars rating={4.5} size={15} /> 4.8 (96 reviews)
+                <Stars rating={rating} size={15} /> {rating.toFixed(1)} ({reviewCount} reviews)
               </span>
               <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#15803d', fontWeight: 600 }}>
                 <BadgeCheckIcon size={15} /> Verified Quality
@@ -718,10 +725,10 @@ const gallery = useMemo(() => {
           <div className="ad-reviews">
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 12 }}>
-                <div style={{ fontSize: 40, fontWeight: 800 }}>4.8</div>
-                <div><Stars rating={4.5} size={18} /><div style={{ fontSize: 13, color: '#64748b', marginTop: 4 }}>Based on 96 reviews</div></div>
+                <div style={{ fontSize: 40, fontWeight: 800 }}>{rating.toFixed(1)}</div>
+                <div><Stars rating={rating} size={18} /><div style={{ fontSize: 13, color: '#64748b', marginTop: 4 }}>Based on {reviewCount} reviews</div></div>
               </div>
-              {RATING_BREAKDOWN.map((r) => (
+              {ratingBreakdown.map((r) => (
                 <div key={r.stars} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: '#475569', marginBottom: 4 }}>
                   <span style={{ width: 12 }}>{r.stars}</span>
                   <StarIcon size={11} color="#f97316" fill="#f97316" />

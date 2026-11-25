@@ -907,7 +907,7 @@ const CreateInvoicePage = () => {
     return data;
   };
 
-  const buildMembershipMailPayload = async (item) => {
+  const buildMembershipMailPayload = async (item, ctx = {}) => {
     const pkg = membershipPackages.find(p => String(p.id) === String(item.itemId)) || null;
     const nameParts = (customerInfo.name || '').trim().split(' ');
     const r2 = (n) => Math.round((parseFloat(n) || 0) * 100) / 100;
@@ -939,6 +939,8 @@ const CreateInvoicePage = () => {
       email: customerInfo.email || '',
       first_name: nameParts[0] || '',
       last_name: nameParts.slice(1).join(' ') || '',
+      user_id: ctx.userId ?? selectedUserId ?? null,
+      invoice_id: ctx.invoiceId ?? currentInvoiceId ?? null,
       pack_name: item.name || (pkg && (pkg.display_name || pkg.name)) || 'Membership',
       validity_label: (pkg && pkg.short_description) || '12 Months',
       regular_price: regular,
@@ -952,7 +954,7 @@ const CreateInvoicePage = () => {
     };
   };
 
-  const buildListingMailPayload = async (item) => {
+  const buildListingMailPayload = async (item, ctx = {}) => {
     const pkg = listingPackages.find(p => String(p.id) === String(item.itemId)) || null;
     const nameParts = (customerInfo.name || '').trim().split(' ');
     const r2 = (n) => Math.round((parseFloat(n) || 0) * 100) / 100;
@@ -984,6 +986,8 @@ const CreateInvoicePage = () => {
       email: customerInfo.email || '',
       first_name: nameParts[0] || '',
       last_name: nameParts.slice(1).join(' ') || '',
+      user_id: ctx.userId ?? selectedUserId ?? null,
+      invoice_id: ctx.invoiceId ?? currentInvoiceId ?? null,
       pack_name: item.name || (pkg && (pkg.display_name || pkg.name)) || 'Listing Pack',
       validity_label: '12 months',
       regular_price: regular,
@@ -992,7 +996,7 @@ const CreateInvoicePage = () => {
     };
   };
 
-  const buildAdsMailPayload = async (item) => {
+  const buildAdsMailPayload = async (item, ctx = {}) => {
     const nameParts = (customerInfo.name || '').trim().split(' ');
     const r2 = (n) => Math.round((parseFloat(n) || 0) * 100) / 100;
 
@@ -1029,6 +1033,8 @@ const CreateInvoicePage = () => {
       email: customerInfo.email || '',
       first_name: nameParts[0] || '',
       last_name: nameParts.slice(1).join(' ') || '',
+      user_id: ctx.userId ?? selectedUserId ?? null,
+      invoice_id: ctx.invoiceId ?? currentInvoiceId ?? null,
       pack_name: item.name || (activeAdPackage && (activeAdPackage.display_name || activeAdPackage.name)) || 'Advertising Package',
       validity_label: paymentTermLabel || agreementTerms || '12 Months',
       regular_price: regular,
@@ -1046,15 +1052,20 @@ const CreateInvoicePage = () => {
 
   const handleEmailPerson = async (kind) => {
     if (!customerInfo.email) { alert('⚠️ Please add an Email Address for the customer first.'); return; }
-    if (!currentInvoiceId) {
-      try { await persistInvoice(); } catch (e) { alert(`❌ ${e.message || 'Failed to save the invoice first.'}`); return; }
+    let invoiceId = currentInvoiceId;
+    const userId = selectedUserId || null;
+    if (!invoiceId) {
+      try {
+        const saved = await persistInvoice();
+        invoiceId = saved?.invoiceId || null;
+      } catch (e) { alert(`❌ ${e.message || 'Failed to save the invoice first.'}`); return; }
     }
     try {
       setEmailSendingKind(kind);
       const item = cartItems.find(i => i.type === kind);
       if (!item) { alert('⚠️ That item is not in the invoice anymore.'); return; }
       const builder = TEMPLATE_MAIL_BUILDERS[kind]; // no more early-return needed for any kind now
-      const payload = await builder(item);
+      const payload = await builder(item, {invoiceId, userId});
       if (!payload) return;
       const result = await sendPayLinkTemplateEmail(kind, payload);
       console.log(`[email-send:${kind}] payload=`, payload);
@@ -2800,7 +2811,7 @@ const CreateInvoicePage = () => {
           try {
             const builder = TEMPLATE_MAIL_BUILDERS[item.type];
             if (!builder) continue;
-            const payload = await builder(item);
+            const payload = await builder(item, { invoiceId: currentInvoiceId, userId: selectedUserId || null });
             if (!payload) continue;
             await sendPayLinkTemplateEmail(item.type, payload);
             anyTemplateSent = true;

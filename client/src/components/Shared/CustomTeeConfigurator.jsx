@@ -76,10 +76,10 @@ const normalizeDecoration = (v) => {
   return null;
 };
 const FALLBACK_PLACEMENTS = [
-  { id: 'Left Chest',   label: 'Left Chest',   view: 'Front',        x: 20, y: 42, w: 15, extra_fee: 0 },
-  { id: 'Front Center', label: 'Front Center', view: 'Front',        x: 50, y: 44, w: 34, extra_fee: 0 },
-  { id: 'Center Back',  label: 'Center Back',  view: 'Back',         x: 50, y: 44, w: 40, extra_fee: 0 },
-  { id: 'Left Sleeve',  label: 'Left Sleeve',  view: 'Left Sleeve',  x: 22, y: 16, w: 18, extra_fee: 0 },
+  { id: 'Left Chest', label: 'Left Chest', view: 'Front', x: 20, y: 42, w: 15, extra_fee: 0 },
+  { id: 'Front Center', label: 'Front Center', view: 'Front', x: 50, y: 44, w: 34, extra_fee: 0 },
+  { id: 'Center Back', label: 'Center Back', view: 'Back', x: 50, y: 44, w: 40, extra_fee: 0 },
+  { id: 'Left Sleeve', label: 'Left Sleeve', view: 'Left Sleeve', x: 22, y: 16, w: 18, extra_fee: 0 },
   { id: 'Right Sleeve', label: 'Right Sleeve', view: 'Right Sleeve', x: 78, y: 16, w: 18, extra_fee: 0 },
 ];
 
@@ -129,10 +129,10 @@ const parseColors = (colorsField) => {
     const parsed = JSON.parse(typeof colorsField === 'string' ? colorsField : JSON.stringify(colorsField));
     list = Array.isArray(parsed) ? parsed : [parsed];
   } catch { list = String(colorsField).split(',').map(s => s.trim()).filter(Boolean); }
-  
+
   return list.map(entry => {
     const obj = entry && typeof entry === 'object' ? entry : null;
-   const rawName = String(obj?.name || obj?.label || obj?.value || entry || '').trim();
+    const rawName = String(obj?.name || obj?.label || obj?.value || entry || '').trim();
     const hex = (obj && HEX_RE.test(obj.hex)) ? obj.hex : (HEX_RE.test(rawName) ? rawName : (COLOR_MAP[rawName.toLowerCase()] || '#334155'));
     // the admin saves some colors with the hex code as the name: show a friendly name instead
     const name = HEX_RE.test(rawName) ? nearestColorName(hex) : rawName;
@@ -308,7 +308,7 @@ const UploadModal = ({ isOpen, onClose, onUpload }) => {
   return (
     <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(15, 23, 42, 0.65)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px', backdropFilter: 'blur(4px)' }} onClick={onClose}>
       <div style={{ backgroundColor: '#fff', borderRadius: '16px', width: '100%', maxWidth: '800px', display: 'flex', flexDirection: 'column', overflow: 'hidden', boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)' }} onClick={e => e.stopPropagation()}>
-        
+
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '20px 24px', borderBottom: '1px solid #e2e8f0' }}>
           <h2 style={{ margin: 0, fontSize: '20px', fontWeight: 800, color: '#0f172a' }}>Upload your design</h2>
           <button onClick={onClose} style={{ background: '#f1f5f9', border: 'none', borderRadius: '50%', width: 36, height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: '#475569' }}>
@@ -350,8 +350,8 @@ const DesignUploadArea = ({ logo, onOpenEditor, onRemove }) => {
     <div style={{ padding: '4px 0' }}>
       {!logo ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          <button 
-            type="button" 
+          <button
+            type="button"
             onClick={onOpenEditor}
             style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', background: '#fff', color: '#0f172a', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '14px', fontSize: '15px', fontWeight: 700, cursor: 'pointer', transition: 'all 0.2s', boxShadow: '0 1px 2px rgba(0,0,0,0.05)' }}
           >
@@ -377,12 +377,12 @@ const DesignUploadArea = ({ logo, onOpenEditor, onRemove }) => {
 
 // ── CONTACT OPTIONS ── fill in your real details. An option with an empty value is hidden.
 const CONTACT = {
-  whatsapp: '19167506452',                        
-  messenger: 'p/Global-Customs-100075705472987',  
-  instagram: 'global_customs_us',                 
-  phone: '+19167506452',                          
+  whatsapp: '19167506452',
+  messenger: 'p/Global-Customs-100075705472987',
+  instagram: 'global_customs_us',
+  phone: '+19167506452',
   email: 'globalcustoms77@gmail.com',
- };
+};
 
 const ContactModal = ({ open, onClose, productName }) => {
   useEffect(() => {
@@ -402,18 +402,30 @@ const ContactModal = ({ open, onClose, productName }) => {
   const waNumber = String(CONTACT.whatsapp || '').replace(/\D/g, '');
 
   const options = [
-    waNumber && { key: 'wa', title: 'WhatsApp', sub: 'Chat with us', color: '#25D366', icon: MessageCircleIcon, external: true,
-      href: `https://wa.me/${waNumber}?text=${encodeURIComponent(`${msg}\n${page}`)}` },
-    CONTACT.messenger && { key: 'ms', title: 'Facebook Messenger', sub: 'Message our page', color: '#0084ff', icon: MessageCircleIcon, external: true,
-      href: `https://m.me/${CONTACT.messenger}` },
-    CONTACT.instagram && { key: 'ig', title: 'Instagram', sub: 'Message us on Instagram', color: '#e1306c', icon: InstagramIcon, external: true,
-      href: `https://ig.me/m/${CONTACT.instagram}` },
-    tel && { key: 'sms', title: 'Text', sub: CONTACT.phone, color: '#0ea5e9', icon: MessageSquareIcon,
-      href: `sms:${tel}?&body=${encodeURIComponent(msg)}` },
-    CONTACT.email && { key: 'em', title: 'Email', sub: CONTACT.email, color: '#f97316', icon: MailIcon,
-      href: `mailto:${CONTACT.email}?subject=${encodeURIComponent(`Question about ${productName}`)}&body=${encodeURIComponent(`${msg}\n${page}`)}` },
-    tel && { key: 'call', title: 'Call', sub: CONTACT.phone, color: '#0f172a', icon: PhoneIcon,
-      href: `tel:${tel}` },
+    waNumber && {
+      key: 'wa', title: 'WhatsApp', sub: 'Chat with us', color: '#25D366', icon: MessageCircleIcon, external: true,
+      href: `https://wa.me/${waNumber}?text=${encodeURIComponent(`${msg}\n${page}`)}`
+    },
+    CONTACT.messenger && {
+      key: 'ms', title: 'Facebook Messenger', sub: 'Message our page', color: '#0084ff', icon: MessageCircleIcon, external: true,
+      href: `https://m.me/${CONTACT.messenger}`
+    },
+    CONTACT.instagram && {
+      key: 'ig', title: 'Instagram', sub: 'Message us on Instagram', color: '#e1306c', icon: InstagramIcon, external: true,
+      href: `https://ig.me/m/${CONTACT.instagram}`
+    },
+    tel && {
+      key: 'sms', title: 'Text', sub: CONTACT.phone, color: '#0ea5e9', icon: MessageSquareIcon,
+      href: `sms:${tel}?&body=${encodeURIComponent(msg)}`
+    },
+    CONTACT.email && {
+      key: 'em', title: 'Email', sub: CONTACT.email, color: '#f97316', icon: MailIcon,
+      href: `mailto:${CONTACT.email}?subject=${encodeURIComponent(`Question about ${productName}`)}&body=${encodeURIComponent(`${msg}\n${page}`)}`
+    },
+    tel && {
+      key: 'call', title: 'Call', sub: CONTACT.phone, color: '#0f172a', icon: PhoneIcon,
+      href: `tel:${tel}`
+    },
   ].filter(Boolean);
 
   return (
@@ -444,7 +456,7 @@ const ContactModal = ({ open, onClose, productName }) => {
   );
 };
 
- // ── MAIN CONFIGURATOR PAGE COMPONENT ─────────────────────────────────────────
+// ── MAIN CONFIGURATOR PAGE COMPONENT ─────────────────────────────────────────
 // Used when this page is opened from its own route (no cart props passed in).
 // Mirrors Storefront's handleCustomTeeAdd and writes to the same localStorage cart.
 const addCustomTeeToStoredCart = (product, config) => {
@@ -488,31 +500,31 @@ export default function CustomTeeConfigurator({ cart = [], handleCustomTeeAdd, g
   const { id } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
-  
+
   // If product is passed via state, use it. Otherwise, fetch it.
   const [product, setProduct] = useState(location.state?.product || null);
   const [loading, setLoading] = useState(!product);
   const [descOpen, setDescOpen] = useState(false);
 
   useEffect(() => {
-  if (!id) return;
-  fetch(`${API_BASE_URL}/products/${id}`)
-    .then((res) => res.json())
-    .then((data) => {
-      const fresh = data?.data || data?.product;
-      if (!data?.success || !fresh) return;
-      // only refresh the fields that change; keep the mapped fields (image, images, price...) as they are
-      setProduct((prev) => prev ? ({
-        ...prev,
-        colors: fresh.colors ?? prev.colors,
-        sizes: fresh.sizes ?? prev.sizes,
-        // size_chart_mode: fresh.size_chart_mode === 'image' ? 'image' : 'table',
-        size_chart_image: fresh.size_chart_image ?? null,
-      }) : fresh);
-    })
-    .catch(() => {})
-    .finally(() => setLoading(false));
-}, [id]);
+    if (!id) return;
+    fetch(`${API_BASE_URL}/products/${id}`)
+      .then((res) => res.json())
+      .then((data) => {
+        const fresh = data?.data || data?.product;
+        if (!data?.success || !fresh) return;
+        // only refresh the fields that change; keep the mapped fields (image, images, price...) as they are
+        setProduct((prev) => prev ? ({
+          ...prev,
+          colors: fresh.colors ?? prev.colors,
+          sizes: fresh.sizes ?? prev.sizes,
+          // size_chart_mode: fresh.size_chart_mode === 'image' ? 'image' : 'table',
+          size_chart_image: fresh.size_chart_image ?? null,
+        }) : fresh);
+      })
+      .catch(() => { })
+      .finally(() => setLoading(false));
+  }, [id]);
 
   const sizes = useMemo(() => parseSizes(product?.sizes), [product]);
   const colors = useMemo(() => parseColors(product?.colors), [product]);
@@ -521,35 +533,35 @@ export default function CustomTeeConfigurator({ cart = [], handleCustomTeeAdd, g
     [product]
   );
 
-    const decorations = useMemo(() => {
-  const src = product?.decoration_type ?? product?.modification_type ?? '';
-  const raw = Array.isArray(src) ? src.join(',') : String(src);
-  const found = raw.replace(/[\[\]"]/g, '').split(',').map(normalizeDecoration).filter(Boolean);
-  const list = DECORATIONS.filter((d) => found.includes(d));
-  return list.length ? list : DECORATIONS;
-}, [product]);
+  const decorations = useMemo(() => {
+    const src = product?.decoration_type ?? product?.modification_type ?? '';
+    const raw = Array.isArray(src) ? src.join(',') : String(src);
+    const found = raw.replace(/[\[\]"]/g, '').split(',').map(normalizeDecoration).filter(Boolean);
+    const list = DECORATIONS.filter((d) => found.includes(d));
+    return list.length ? list : DECORATIONS;
+  }, [product]);
 
-const minOrder = useMemo(() => {
-  const m = parseInt(product?.moq, 10);
-  return m > 0 ? m : MIN_ORDER;
-}, [product]);
+  const minOrder = useMemo(() => {
+    const m = parseInt(product?.moq, 10);
+    return m > 0 ? m : MIN_ORDER;
+  }, [product]);
 
   const baseImages = useMemo(() => {
-  const clean = (arr) => arr.map((s) => String(s).replace(/['"[\]]/g, '').trim()).filter(Boolean);
+    const clean = (arr) => arr.map((s) => String(s).replace(/['"[\]]/g, '').trim()).filter(Boolean);
 
-  // preferred: the full list passed by the mapper
-  if (Array.isArray(product?.images) && product.images.length) return clean(product.images);
+    // preferred: the full list passed by the mapper
+    if (Array.isArray(product?.images) && product.images.length) return clean(product.images);
 
-  // fallback: product.image as an array, a JSON string, or a plain value
-  const raw = product?.image;
-  if (Array.isArray(raw)) return clean(raw);
-  try {
-    const parsed = JSON.parse(String(raw || '[]'));
-    return clean(Array.isArray(parsed) ? parsed : [parsed]);
-  } catch {
-    return clean(String(raw || '').split(','));
-  }
-}, [product]);
+    // fallback: product.image as an array, a JSON string, or a plain value
+    const raw = product?.image;
+    if (Array.isArray(raw)) return clean(raw);
+    try {
+      const parsed = JSON.parse(String(raw || '[]'));
+      return clean(Array.isArray(parsed) ? parsed : [parsed]);
+    } catch {
+      return clean(String(raw || '').split(','));
+    }
+  }, [product]);
 
   const availablePlacements = useMemo(() => {
     if (!product?.print_areas) return FALLBACK_PLACEMENTS;
@@ -566,7 +578,7 @@ const minOrder = useMemo(() => {
           // admin boxes store the top-left corner; the preview positions the logo by its center
           x: (parseFloat(pa.x) || 0) + (parseFloat(pa.w) || 20) / 2,
           y: (parseFloat(pa.y) || 0) + (parseFloat(pa.h) || parseFloat(pa.w) || 20) / 2,
-          w: parseFloat(pa.w) || 20,          
+          w: parseFloat(pa.w) || 20,
           h: parseFloat(pa.h) || parseFloat(pa.w) || 20,
           extra_fee: parseFloat(pa.extra_fee) || 0,
           image: pa.image || null
@@ -575,7 +587,7 @@ const minOrder = useMemo(() => {
     } catch { return FALLBACK_PLACEMENTS; }
   }, [product]);
 
-    // when the product arrives after first render, make sure the selected placement exists
+  // when the product arrives after first render, make sure the selected placement exists
   useEffect(() => {
     if (placement !== 'Custom' && !availablePlacements.some((p) => p.id === placement)) {
       setPlacement(availablePlacements[0].id);
@@ -584,12 +596,12 @@ const minOrder = useMemo(() => {
   }, [availablePlacements]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [quantities, setQuantities] = useState(() => {
-   const saved = readSavedQty(id);
-   const init = {}; sizes.forEach(s => { init[s] = Number(saved[s]) || 0; }); return init;
+    const saved = readSavedQty(id);
+    const init = {}; sizes.forEach(s => { init[s] = Number(saved[s]) || 0; }); return init;
   });
-  
+
   useEffect(() => {
-    try { sessionStorage.setItem(QTY_KEY(id), JSON.stringify(quantities)); } catch {}
+    try { sessionStorage.setItem(QTY_KEY(id), JSON.stringify(quantities)); } catch { }
   }, [quantities, id]);
 
   const [activeColor, setActiveColor] = useState(0);
@@ -605,8 +617,8 @@ const minOrder = useMemo(() => {
 
   const shirtPreviewRef = useRef(null);
 
-    useEffect(() => { if (!decorations.includes(decoration)) setDecoration(decorations[0]); }, [decorations]); // eslint-disable-line react-hooks/exhaustive-deps
-    const [selectedIds, setSelectedIds] = useState(() => (availablePlacements[0] ? [availablePlacements[0].id] : []));
+  useEffect(() => { if (!decorations.includes(decoration)) setDecoration(decorations[0]); }, [decorations]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [selectedIds, setSelectedIds] = useState(() => (availablePlacements[0] ? [availablePlacements[0].id] : []));
   useEffect(() => {
     setSelectedIds((ids) => {
       const ok = ids.filter((i) => availablePlacements.some((p) => p.id === i));
@@ -621,7 +633,7 @@ const minOrder = useMemo(() => {
   // placements in the order the customer picked them: the first is included, each extra one adds its fee
   const selectedPlacements = selectedIds.map((i) => availablePlacements.find((p) => p.id === i)).filter(Boolean);
   const extraPlacementFee = selectedPlacements.slice(1).reduce((s, p) => s + num(p.extra_fee), 0);
-  const placementFee = isCustomizing ? extraPlacementFee : 0;  
+  const placementFee = isCustomizing ? extraPlacementFee : 0;
   const unitPrice = basePrice + customBaseFee + placementFee;
   const customizedUnit = basePrice + num(product?.custom_base_fee) + extraPlacementFee; // the price once a design is added
   const addlFee = Math.max(0, ...availablePlacements.map((p) => num(p.extra_fee)));
@@ -632,31 +644,33 @@ const minOrder = useMemo(() => {
   const garmentColor = colors[activeColor] || { name: 'Black', hex: '#111318' };
   const ready = totalPieces >= minOrder;
 
-const currentBgImage = useMemo(() => {
-  // the photo uploaded in the admin for this exact placement
-  if (curPreset?.image) return resolveImageUrl(curPreset.image);
+  const currentBgImage = useMemo(() => {
+    // the photo uploaded in the admin for this exact placement
+    if (curPreset?.image) return resolveImageUrl(curPreset.image);
 
-  let img = activeView === 'Front' ? garmentColor?.front_image : garmentColor?.back_image;
-  if (!img && baseImages.length > 0) img = activeView === 'Back' && baseImages.length > 1 ? baseImages[1] : baseImages[0];
-  return resolveImageUrl(img);
-}, [curPreset, garmentColor, activeView, baseImages]);
+    let img = activeView === 'Front' ? garmentColor?.front_image : garmentColor?.back_image;
+    if (!img && baseImages.length > 0) img = activeView === 'Back' && baseImages.length > 1 ? baseImages[1] : baseImages[0];
+    return resolveImageUrl(img);
+  }, [curPreset, garmentColor, activeView, baseImages]);
 
-    // ── GALLERY: every image from the backend array ──
-  // the selected color's front/back come first, then the rest of product.image (duplicates removed)
   const gallery = useMemo(() => {
     const items = [];
-    const seen = new Set();
+    const bySrc = new Map();
     const push = (raw, view, pid = null) => {
-  const src = resolveImageUrl(raw);
-  if (!src || seen.has(src)) return;
-  seen.add(src);
-  items.push({ src, view, pid });
-};
-push(garmentColor?.front_image || baseImages[0], 'Front');
-push(garmentColor?.back_image || baseImages[1], 'Back');
-baseImages.forEach((img) => push(img, null));
-availablePlacements.forEach((p) => push(p.image, null, p.id));   // <-- ADD
-return items;
+      const src = resolveImageUrl(raw);
+      if (!src) return;
+      const hit = bySrc.get(src);
+      if (hit) { if (pid) hit.pids.push(pid); return; }
+      const item = { src, view, pid, pids: pid ? [pid] : [] };
+      bySrc.set(src, item);
+      items.push(item);
+    };
+    // print-area photos (the ones with the "YOUR LOGO" box) come first
+    availablePlacements.forEach((p) => push(p.image, p.view === 'Front' ? 'Front' : 'Back', p.id));
+    push(garmentColor?.front_image || baseImages[0], 'Front');
+    push(garmentColor?.back_image || baseImages[1], 'Back');
+    baseImages.forEach((img) => push(img, null));
+    return items;
   }, [garmentColor, baseImages, availablePlacements]);
 
   const [galleryIdx, setGalleryIdx] = useState(0);
@@ -685,18 +699,18 @@ return items;
     if (gallery[next].view) setActiveView(gallery[next].view);
   };
 
-    const togglePlacement = (p) => {
+  const togglePlacement = (p) => {
     const on = selectedIds.includes(p.id);
     if (on && selectedIds.length === 1) return; // keep at least one placement
     const next = on ? selectedIds.filter((i) => i !== p.id) : [...selectedIds, p.id];
     setSelectedIds(next);
     const show = on ? (placement === p.id ? availablePlacements.find((q) => q.id === next[0]) : null) : p;
-    if (show) { 
-      setPlacement(show.id); 
-      setActiveView(show.view); 
-      setGalleryIdx(idxFor(show)); 
-      setLogoPos({ x: show.x, y: show.y, w: show.w }); 
-    }  
+    if (show) {
+      setPlacement(show.id);
+      setActiveView(show.view);
+      setGalleryIdx(idxFor(show));
+      setLogoPos({ x: show.x, y: show.y, w: show.w });
+    }
   };
 
   const stepImage = (d) => goTo(idx + d);
@@ -714,16 +728,16 @@ return items;
 
   const effPos = logoPos || (curPreset ? { x: curPreset.x, y: curPreset.y, w: curPreset.w } : { x: 20, y: 42, w: 20 });
 
- const viewIdxOf = (v) => Math.max(0, gallery.findIndex((g) => g.view === v));
-// the photo a placement is drawn on: its own photo, else the front/back photo
-const idxFor = (p) => {
-  const i = gallery.findIndex((g) => g.pid === p.id);
-  return i >= 0 ? i : viewIdxOf(p.view === 'Front' ? 'Front' : 'Back');
-};
-const overlays = [
-  ...selectedPlacements.filter((p) => p.id !== placement).map((p) => ({ key: p.id, at: idxFor(p), pos: { x: p.x, y: p.y, w: p.w } })),
-  { key: 'active', at: curPreset ? idxFor(curPreset) : viewIdxOf(customView), pos: effPos },
-];
+  const viewIdxOf = (v) => Math.max(0, gallery.findIndex((g) => g.view === v));
+  // the photo a placement is drawn on: its own photo, else the front/back photo
+  const idxFor = (p) => {
+    const i = gallery.findIndex((g) => g.pids?.includes(p.id));
+    return i >= 0 ? i : viewIdxOf(p.view === 'Front' ? 'Front' : 'Back');
+  };
+  const overlays = [
+    ...selectedPlacements.filter((p) => p.id !== placement).map((p) => ({ key: p.id, at: idxFor(p), pos: { x: p.x, y: p.y, w: p.w } })),
+    { key: 'active', at: curPreset ? idxFor(curPreset) : viewIdxOf(customView), pos: effPos },
+  ];
 
   const placeholders = logo ? [] : selectedPlacements.filter((p) => idxFor(p) === idx);
 
@@ -760,62 +774,71 @@ const overlays = [
   const showToast = (msg) => { setToast(msg); setTimeout(() => setToast(null), 2600); };
 
   const handleUpload = async (file) => {
-  if (!file) return;
-  if (file.size > MAX_LOGO_MB * 1024 * 1024) { showToast(`Logo must be under ${MAX_LOGO_MB}MB.`); return; }
+    if (!file) return;
+    if (file.size > MAX_LOGO_MB * 1024 * 1024) { showToast(`Logo must be under ${MAX_LOGO_MB}MB.`); return; }
 
-  setUploading(true);
-  const small = await compressImage(file);
-  const preview = URL.createObjectURL(small);
-  setLogo({ url: '', preview });
+    setUploading(true);
+    const small = await compressImage(file);
+    const preview = URL.createObjectURL(small);
+    setLogo({ url: '', preview });
 
-  const reader = new FileReader();
-  reader.onload = () => {
-    fetch(`${API_BASE_URL}/uploads/apparel-logo`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fileName: file.name, dataUrl: reader.result }),
-    })
-      .then((res) => res.json())
-      .then((data) => {
-        if (data?.success) {
-          // Cloudinary returns a full https URL; older local uploads returned a path
-          const full = /^https?:\/\//i.test(data.url) ? data.url : `${ORIGIN}${data.url}`;
-          setLogo({ url: full, preview });
-          showToast('Design uploaded ✓');
-        } else {
-          setLogo(null);
-          showToast(data?.message || 'Upload failed.');
-        }
+    const reader = new FileReader();
+    reader.onload = () => {
+      fetch(`${API_BASE_URL}/uploads/apparel-logo`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fileName: file.name, dataUrl: reader.result }),
       })
-      .catch(() => { setLogo(null); showToast('Upload failed — check connection.'); })
-      .finally(() => setUploading(false));
+        .then((res) => res.json())
+        .then((data) => {
+          if (data?.success) {
+            // Cloudinary returns a full https URL; older local uploads returned a path
+            const full = /^https?:\/\//i.test(data.url) ? data.url : `${ORIGIN}${data.url}`;
+            setLogo({ url: full, preview });
+            showToast('Design uploaded ✓');
+          } else {
+            setLogo(null);
+            showToast(data?.message || 'Upload failed.');
+          }
+        })
+        .catch(() => { setLogo(null); showToast('Upload failed — check connection.'); })
+        .finally(() => setUploading(false));
+    };
+    reader.onerror = () => { setLogo(null); setUploading(false); showToast('Could not read the file.'); };
+    reader.readAsDataURL(small);
   };
-  reader.onerror = () => { setLogo(null); setUploading(false); showToast('Could not read the file.'); };
-  reader.readAsDataURL(small);
-};
 
   const removeLogo = () => {
     if (logo && logo.preview) URL.revokeObjectURL(logo.preview);
     setLogo(null);
   };
 
-   const handleProceed = (mode = 'standard') => {
+  const handleProceed = (mode = 'standard') => {
     if (!ready) return showToast(`Minimum order is ${minOrder} pieces.`);
     const team = mode === 'team'; // our team designs the logo later: no logo, no customization fees
     const unit = team ? basePrice : unitPrice;
     const total = team
       ? sizes.reduce((sum, s) => sum + (quantities[s] || 0) * (basePrice + sizeExtra(s)), 0)
       : estTotal;
+    // after
+    const customized = team || !!logo;   // plain item: no logo and not "design by our team"
     const config = {
-      color: garmentColor.name, decoration, placement: placement === 'Custom' ? `Custom (${effPos.x}%, ${effPos.y}%)` : (selectedPlacements.map((p) => p.label).join(' + ') || curPreset?.label || placement),      placementFee: team ? 0 : placementFee, customBaseFee: team ? 0 : customBaseFee,
+      color: garmentColor.name,
+      decoration: customized ? decoration : '',
+      placement: !customized
+        ? ''
+        : (placement === 'Custom'
+          ? `Custom (${effPos.x}%, ${effPos.y}%)`
+          : (selectedPlacements.map((p) => p.label).join(' + ') || curPreset?.label || placement)),
+      placementFee: team ? 0 : placementFee, customBaseFee: team ? 0 : customBaseFee,
       logoPosition: !team && logo ? effPos : null, sizes: quantities, totalPieces,
       logoUrl: !team && logo ? logo.url : '',
       notes: team ? 'Design by our team — we will contact you to finalize your logo.' : notes.trim(),
       unitPrice: unit, estTotal: total,
     };
-    if(handleCustomTeeAdd) handleCustomTeeAdd(product,config)
-    else addCustomTeeToStoredCart(product,config)
-    try { sessionStorage.removeItem(QTY_KEY(id)); } catch {}
+    if (handleCustomTeeAdd) handleCustomTeeAdd(product, config)
+    else addCustomTeeToStoredCart(product, config)
+    try { sessionStorage.removeItem(QTY_KEY(id)); } catch { }
     showToast('Added to cart ✓');
     setTimeout(() => (goToCart ? goToCart() : navigate('/sales/crm/cart')), 900);
   };
@@ -825,7 +848,7 @@ const overlays = [
     navigate(-1);
   };
 
-  const shirtBg = isLightHex(garmentColor.hex) ? '#e9e9ee' : garmentColor.hex;    const category = product?.category || 'shirts';
+  const shirtBg = isLightHex(garmentColor.hex) ? '#e9e9ee' : garmentColor.hex; const category = product?.category || 'shirts';
   const features = FEATURES_BY_CAT[category] || FEATURES_BY_CAT.shirts;
 
   const stepView = (d) => {
@@ -844,14 +867,14 @@ const overlays = [
 
   const [chartOpen, setChartOpen] = useState(false);
   const sizeChartRows = useMemo(() => getSizes(product), [product]);
-  const chartImage = resolveImageUrl(product?.size_chart_image) || null;const hasChart = !!chartImage || sizeChartRows.some((s) => Object.values(s.chart || {}).some((v) => v != null && v !== ''));  const focusQty = (i) => document.getElementById(`tc-qty-${i}`)?.focus();
+  const chartImage = resolveImageUrl(product?.size_chart_image) || null; const hasChart = !!chartImage || sizeChartRows.some((s) => Object.values(s.chart || {}).some((v) => v != null && v !== '')); const focusQty = (i) => document.getElementById(`tc-qty-${i}`)?.focus();
   const hasMore = (product?.listDescription || '').length > 140 || !!detailHtml;
   const rating = num(product?.rating);
   const reviewCount = num(product?.review_count ?? product?.reviews_count);
 
   if (loading) return <div style={{ padding: 40, textAlign: 'center' }}>Loading product details...</div>;
 
-     return (
+  return (
     <div className="tc-page">
       <style>{`
       @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
@@ -960,8 +983,8 @@ const overlays = [
         @keyframes tc-up { from { transform: translateY(100%); } to { transform: none; } }
 
         @media (min-width: 720px) {
-          .tc-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-        }
+  .tc-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
         @media (max-width: 719px) {
           .tc-act.up { order: -1; }
         }
@@ -1035,6 +1058,7 @@ const overlays = [
         .tc-act { min-height: 68px; gap: 3px; padding: 10px 16px; border-width: 1.5px; border-radius: 10px; }
         .tc-act-t { gap: 10px; font-size: 16px; font-weight: 600; }
         .tc-act-s { max-width: 280px; font-size: 12.5px; line-height: 1.35; }
+        .tc-act-s2 { font-size: 12px; color: #1a5cf5; font-weight: 500; }
         .tc-act.up { gap: 12px; }
         .tc-act.up b { font-size: 16px; font-weight: 600; }
         .tc-act.up small { font-size: 12.5px; }
@@ -1072,61 +1096,61 @@ const overlays = [
           {/* ── LEFT: GALLERY ── */}
           <div className="tc-left">
             <div className="tc-gallery" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-                
+
               <div className="tc-canvas">
-  {/* stage = exactly the photo's size, so admin % coordinates match the editor */}
-  <div
-    ref={shirtPreviewRef}
-    onClick={placeLogoOnShirt}
-    style={{
-      position: 'relative',
-      aspectRatio: imgAspect,
-      maxWidth: '100%', maxHeight: '100%',
-      ...(imgAspect >= 1 ? { width: '100%' } : { height: '100%' }),
-      cursor: logo && current?.view ? 'crosshair' : 'default',
-    }}
-  >
-    {current ? (
-      <img
-        key={current.src}
-        className="tc-main"
-        src={current.src}
-        alt={`${productName} ${idx + 1}`}
-        onLoad={(e) => setImgAspect(e.target.naturalWidth / e.target.naturalHeight || 1)}
-        style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block', pointerEvents: 'none' }}
-      />
-    ) : (
-      <ShirtGlyph color={shirtBg} view={activeView} />
-    )}
+                {/* stage = exactly the photo's size, so admin % coordinates match the editor */}
+                <div
+                  ref={shirtPreviewRef}
+                  onClick={placeLogoOnShirt}
+                  style={{
+                    position: 'relative',
+                    aspectRatio: imgAspect,
+                    maxWidth: '100%', maxHeight: '100%',
+                    ...(imgAspect >= 1 ? { width: '100%' } : { height: '100%' }),
+                    cursor: logo && current?.view ? 'crosshair' : 'default',
+                  }}
+                >
+                  {current ? (
+                    <img
+                      key={current.src}
+                      className="tc-main"
+                      src={current.src}
+                      alt={`${productName} ${idx + 1}`}
+                      onLoad={(e) => setImgAspect(e.target.naturalWidth / e.target.naturalHeight || 1)}
+                      style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block', pointerEvents: 'none' }}
+                    />
+                  ) : (
+                    <ShirtGlyph color={shirtBg} view={activeView} />
+                  )}
 
-    {/* "YOUR LOGO" placeholder, sized and placed from the admin print area */}
-    {placeholders.map((p) => (
-      <div
-        key={`ph-${p.id}`}
-        role="button"
-        aria-label={`Upload design for ${p.label}`}
-        onClick={(e) => { e.stopPropagation(); handleOpenEditor(null, p); }}
-        style={{
-          position: 'absolute', left: `${p.x}%`, top: `${p.y}%`,
-          width: `${p.w}%`, height: `${p.h ?? p.w}%`,
-          transform: 'translate(-50%, -50%)', boxSizing: 'border-box',
-          border: '1.5px dashed #334155', background: 'rgba(255,255,255,0.35)',
-          containerType: 'size', cursor: 'pointer',
-          display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '4cqmin',
-        }}
-      >
-        <span style={{ width: '44cqmin', height: '44cqmin', borderRadius: '50%', background: 'conic-gradient(#f59e0b, #ef4444, #0ea5e9, #16a34a, #f59e0b)' }} />
-        <span style={{ fontSize: '14cqmin', fontWeight: 800, lineHeight: 1.05, color: '#0f172a', textAlign: 'center' }}>YOUR<br />LOGO</span>
-      </div>
-    ))}
+                  {/* "YOUR LOGO" placeholder, sized and placed from the admin print area */}
+                  {placeholders.map((p) => (
+                    <div
+                      key={`ph-${p.id}`}
+                      role="button"
+                      aria-label={`Upload design for ${p.label}`}
+                      onClick={(e) => { e.stopPropagation(); handleOpenEditor(null, p); }}
+                      style={{
+                        position: 'absolute', left: `${p.x}%`, top: `${p.y}%`,
+                        width: `${p.w}%`, height: `${p.h ?? p.w}%`,
+                        transform: 'translate(-50%, -50%)', boxSizing: 'border-box',
+                        border: '1.5px dashed #334155', background: 'rgba(255,255,255,0.35)',
+                        containerType: 'size', cursor: 'pointer',
+                        display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '4cqmin',
+                      }}
+                    >
+                      <span style={{ width: '44cqmin', height: '44cqmin', borderRadius: '50%', background: 'conic-gradient(#f59e0b, #ef4444, #0ea5e9, #16a34a, #f59e0b)' }} />
+                      <span style={{ fontSize: '14cqmin', fontWeight: 800, lineHeight: 1.05, color: '#0f172a', textAlign: 'center' }}>YOUR<br />LOGO</span>
+                    </div>
+                  ))}
 
-    {logo && overlays.filter((o) => o.at === idx).map((o) => (
-      <div key={o.key} style={{ position: 'absolute', left: o.pos.x + '%', top: o.pos.y + '%', transform: 'translate(-50%, -50%)', width: `${o.pos.w || 20}%`, aspectRatio: '1/1', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 6, overflow: 'hidden', background: '#fff', boxShadow: '0 0 0 2px rgba(255,255,255,0.75), 0 2px 10px rgba(0,0,0,0.18)' }}>
-        <img src={logo.preview || logo.url} alt="logo" style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block', pointerEvents: 'none' }} />
-      </div>
-    ))}
-  </div>
-</div>
+                  {logo && overlays.filter((o) => o.at === idx).map((o) => (
+                    <div key={o.key} style={{ position: 'absolute', left: o.pos.x + '%', top: o.pos.y + '%', transform: 'translate(-50%, -50%)', width: `${o.pos.w || 20}%`, aspectRatio: '1/1', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 6, overflow: 'hidden', background: '#fff', boxShadow: '0 0 0 2px rgba(255,255,255,0.75), 0 2px 10px rgba(0,0,0,0.18)' }}>
+                      <img src={logo.preview || logo.url} alt="logo" style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block', pointerEvents: 'none' }} />
+                    </div>
+                  ))}
+                </div>
+              </div>
 
               {gallery.length > 1 && (
                 <>
@@ -1141,11 +1165,11 @@ const overlays = [
                 </a>
               )}
 
-                             <div className="tc-dots">
+              <div className="tc-dots">
                 {gallery.length > 1 && gallery.map((g, i) => (
                   <button key={g.src} className={`tc-dot ${i === idx ? 'on' : ''}`} onClick={() => goTo(i)} aria-label={`Image ${i + 1}`} />
                 ))}
-               </div>
+              </div>
             </div>
           </div>
 
@@ -1217,9 +1241,9 @@ const overlays = [
                   <label key={s} className="tc-qcell" htmlFor={`tc-qty-${i}`}>
                     <span>{s}</span>
                     <input
-                      id={`tc-qty-${i}`} 
-                      type="number" 
-                      min="0" 
+                      id={`tc-qty-${i}`}
+                      type="number"
+                      min="0"
                       value={quantities[s] || ''}
                       placeholder='0'
                       onChange={(e) => { const v = Math.max(0, parseInt(e.target.value || '0', 10) || 0); setQuantities((q) => ({ ...q, [s]: v })); }}
@@ -1247,7 +1271,7 @@ const overlays = [
             </div>
 
             {/* Print location */}
-                        <h3 className="tc-h">Print Locations <small>(select all that apply)</small></h3>
+            <h3 className="tc-h">Print Locations <small>(select all that apply)</small></h3>
             <div className="tc-locs" role="group">
               {availablePlacements.map((p) => {
                 const on = selectedIds.includes(p.id);
@@ -1273,17 +1297,19 @@ const overlays = [
         <section className="tc-actions">
           <button type="button" className="tc-act" disabled={!ready} onClick={() => handleProceed('standard')}>
             <span className="tc-act-t"><CartIcon size={26} /> Add to Cart</span>
-            <span className="tc-act-s">{logo ? '(Includes your uploaded design)' : '(Buy without customization)'}</span>
+            <span className="tc-act-s">
+              {logo ? '(Includes your uploaded design)' : '(Buy without customization)'}
+            </span>
+            {!logo && (
+              <span className="tc-act-s tc-act-s2">
+                Still able to customize later. 1 logo included
+              </span>
+            )}
           </button>
 
           <button type="button" className="tc-act up" onClick={handleOpenEditor}>
             <CloudUploadIcon size={40} />
             <span><b>Upload Your Design</b><small>PNG, JPG, WebP (Max 5MB)</small></span>
-          </button>
-
-          <button type="button" className="tc-act" disabled={!ready} onClick={() => handleProceed('team')}>
-            <span className="tc-act-t"><PencilIcon size={26} /> Add to Cart</span>
-            <span className="tc-act-s">(Let our team design logos for you after talking to you.)</span>
           </button>
         </section>
         <div className="tc-note">
@@ -1305,10 +1331,10 @@ const overlays = [
       </main>
 
       <ContactModal open={contactOpen} onClose={() => setContactOpen(false)} productName={productName} />
-    <SizeChartDrawer 
-      open={chartOpen} 
-      onClose={() => setChartOpen(false)} 
-      sizes={sizeChartRows} chartImage={chartImage} />
+      <SizeChartDrawer
+        open={chartOpen}
+        onClose={() => setChartOpen(false)}
+        sizes={sizeChartRows} chartImage={chartImage} />
       {toast && (
         <div style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', background: '#0f172a', color: '#fff', padding: '12px 20px', borderRadius: 12, fontSize: 13, fontWeight: 600, zIndex: 9999, boxShadow: '0 8px 24px rgba(0,0,0,0.2)' }}>
           {toast}

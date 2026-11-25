@@ -18,6 +18,9 @@ import CustomTeeConfigurator from './components/Shared/CustomTeeConfigurator';
 import ApparelEditor from './pages/Apparels/ApparelEditor';
 import ApparelReview from './pages/Apparels/ApparelReview';
 import ApparelQuantity from './pages/Apparels/ApparelQuantity';
+import SeatCoverEditor from './pages/Apparels/SeatCoverEditor';
+import SeatCoverReview from './pages/Seat-Covers/SeatCoverReview';
+import SeatCoverQuantity from './pages/Seat-Covers/SeatCoverQuantity';
 
 const ProtectedRoute = ({ children }) => {
   const token = localStorage.getItem('token');
@@ -113,6 +116,21 @@ function App() {
       <Route 
         path="/apparel/quantity/:id" 
         element={<ApparelQuantity />} 
+      />
+
+      <Route 
+        path="/sales/crm/seat-covers/customize/:id" 
+        element={<SeatCoverEditor />} 
+      />
+
+      <Route 
+        path="/sales/crm/seat-covers/review/:id" 
+        element={<SeatCoverReview />} 
+      />
+
+      <Route 
+        path="/sales/crm/seat-covers/options/:id" 
+        element={<SeatCoverQuantity />} 
       />
 
       <Route

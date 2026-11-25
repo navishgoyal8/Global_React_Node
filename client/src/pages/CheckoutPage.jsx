@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { API_BASE_URL } from '../config'; 
+import { API_BASE_URL } from '../config';
 import { DesignOnShirt } from '../components/Apparel/DesignPreview';
 import './CheckoutPage.css';
 import DesignPreviewModal, { canPreviewDesign } from '../components/Apparel/DesignPreviewModal';
@@ -15,6 +15,7 @@ const CheckoutPage = () => {
   const [cart, setCart] = useState([]);
   const [paymentMethod, setPaymentMethod] = useState('apple');
   const [saveCard, setSaveCard] = useState(true);
+  const [sameAsShipping, setSameAsShipping] = useState(true);
   const [promoCode, setPromoCode] = useState('');
   const [promoApplied, setPromoApplied] = useState(false);
 
@@ -56,7 +57,7 @@ const CheckoutPage = () => {
   useEffect(() => {
     const savedCart = localStorage.getItem('seatcover_cart');
     if (savedCart) {
-      try { setCart(JSON.parse(savedCart)); } catch (e) {}
+      try { setCart(JSON.parse(savedCart)); } catch (e) { }
     }
   }, []);
 
@@ -69,9 +70,10 @@ const CheckoutPage = () => {
 
   // Physical Totals
   const physicalCount = physicalItems.reduce((total, item) => total + item.qty, 0);
+  const useShipping = sameAsShipping && physicalCount > 0;
   const physicalOriginalTotal = physicalItems.reduce((total, item) => total + ((item.originalPrice || item.price) * item.qty), 0);
   const physicalSubtotal = physicalItems.reduce((total, item) => total + (item.price * item.qty), 0);
-  
+
   // Digital Totals
   const digitalSubtotal = digitalItems.reduce((total, item) => total + (item.price * item.qty), 0);
 
@@ -95,7 +97,7 @@ const CheckoutPage = () => {
   // Tax (Calculated ONLY on physical items)
   const TAX_RATE = 0.08;
   const tax = discountedPhysicalSubtotal * TAX_RATE;
-  
+
   // Grand Total = Physical + Tax + Shipping + Digital - CRM Discounts
   const additionalDiscounts = crmDiscountAmount + scheduledDiscountAmount;
   const orderTotal = Math.max(0, discountedPhysicalSubtotal + tax + shipping + digitalSubtotal - additionalDiscounts);
@@ -112,6 +114,12 @@ const CheckoutPage = () => {
       .map(([s, q]) => `${s} ×${q}`)
       .join(', ');
   };
+
+  const getSeatAttrs = (item) => ({
+    leather: item.leatherColor || item.selectedColor || '',
+    stitch: item.stitchColor || item.selectedStitching || '',
+    pattern: item.pattern || item.selectedPattern || '',
+  });
 
   // --- CARD FORMATTING HELPERS ---
   const formatCardNumber = (value) => {
@@ -144,7 +152,7 @@ const CheckoutPage = () => {
     setFormData({ ...formData, [name]: formattedValue });
   };
 
-   // ── LOGIN WITH EXISTING ACCOUNT ──
+  // ── LOGIN WITH EXISTING ACCOUNT ──
   const openLogin = () => { setLoginStep('identify'); setLoginId(''); setOtp(''); setLoginError(''); setShowLogin(true); };
   const closeLogin = () => setShowLogin(false);
 
@@ -183,7 +191,7 @@ const CheckoutPage = () => {
       await postAuth('/auth/send-otp', { identifier: id });
       setLoginStep('otp'); setOtp(''); setResendIn(30);
     } catch (e) { setLoginError(e.message); }
-   finally { setLoginBusy(false); }
+    finally { setLoginBusy(false); }
   };
 
   const handleVerifyOtp = async () => {
@@ -228,7 +236,7 @@ const CheckoutPage = () => {
     document.head.appendChild(s);
   }, [showLogin, loginStep]); // eslint-disable-line react-hooks/exhaustive-deps
 
-   // Validation before opening Modal
+  // Validation before opening Modal
 
   // Validation before opening Modal
   const handlePayClick = () => {
@@ -248,7 +256,7 @@ const CheckoutPage = () => {
 
     // Check mandatory Payment fields if paying by card
     if (paymentMethod === 'card') {
-      if (!formData.cardNumber || !formData.expDate || !formData.cvv || !formData.cardName || !formData.billingAddress || !formData.billingCity || !formData.billingState || !formData.billingZip) {
+      if (!formData.cardNumber || !formData.expDate || !formData.cvv || !formData.cardName || (!useShipping && (!formData.billingAddress || !formData.billingCity || !formData.billingState || !formData.billingZip))) {
         alert("Please fill in all credit card details.");
         return;
       }
@@ -258,8 +266,12 @@ const CheckoutPage = () => {
   };
 
   const handleConfirmPayment = async () => {
+
+    const customerData = useShipping
+      ? { ...formData, billingAddress: formData.address, billingCity: formData.city, billingState: formData.state, billingZip: formData.zip }
+      : formData;
     setIsProcessing(true);
-    
+
     try {
       const response = await fetch(`${API_BASE_URL}/orders/checkout`, {
         method: 'POST',
@@ -267,7 +279,7 @@ const CheckoutPage = () => {
         body: JSON.stringify({
           cart: cart.map((it) => (it.apparel ? { ...it, apparel: { ...it.apparel, editState: undefined } } : it)),
           paymentMethod: paymentMethod,
-          customerData: formData 
+          customerData: customerData,
         })
       });
 
@@ -277,16 +289,16 @@ const CheckoutPage = () => {
         localStorage.removeItem('seatcover_cart');
         setCart([]);
         setShowModal(false);
-        
+
         // Navigate directly to the new success page and pass the order ID via state
-        navigate('/sales/crm/order-success', { 
-          state: { 
+        navigate('/sales/crm/order-success', {
+          state: {
             orderReference: result.orderId,
             autoLoginToken: result.autoLoginToken,
             hasPhysical: physicalCount > 0,
             hasDigital: digitalItems.length > 0
-          } 
-        }); 
+          }
+        });
       } else {
         alert(result.message || 'Checkout failed. Please try again.');
         setShowModal(false);
@@ -313,17 +325,17 @@ const CheckoutPage = () => {
             <h2 className="co-modal-title">Confirm Payment</h2>
             <p className="co-modal-text">You are about to be charged for {itemCount} item(s). Do you want to proceed?</p>
             <span className="co-modal-amount">${orderTotal.toFixed(2)}</span>
-            
+
             <div className="co-modal-actions">
-              <button 
-                className="co-btn-cancel" 
+              <button
+                className="co-btn-cancel"
                 onClick={() => setShowModal(false)}
                 disabled={isProcessing}
               >
                 Cancel
               </button>
-              <button 
-                className="co-btn-confirm" 
+              <button
+                className="co-btn-confirm"
                 onClick={handleConfirmPayment}
                 disabled={isProcessing}
               >
@@ -334,8 +346,8 @@ const CheckoutPage = () => {
         </div>
       )}
 
-      
-            {/* ── LOGIN POPUP ── */}
+
+      {/* ── LOGIN POPUP ── */}
       {showLogin && (
         <div className="co-modal-overlay" onClick={closeLogin}>
           <div className="co-modal-box" onClick={e => e.stopPropagation()} style={{ textAlign: 'left', maxWidth: 400 }}>
@@ -521,13 +533,20 @@ const CheckoutPage = () => {
                               )}
                             </>
                           ) : (
-                            <>
-                              <p className="co-item-cat">Premium Seat Cover · {item.selectedPattern || 'Standard'}</p>
-                              <div className="co-item-attrs">
-                                <span style={{ textTransform: 'capitalize' }}><strong>Color:</strong> {item.selectedColor || 'Standard'}</span>
-                                <span><strong>Qty:</strong> {item.qty}</span>
-                              </div>
-                            </>
+                            (() => {
+                              const { leather, stitch, pattern } = getSeatAttrs(item);
+                              return (
+                                <>
+                                  <p className="co-item-cat">Premium Seat Cover{pattern ? ` · ${pattern}` : ''}</p>
+                                  <div className="co-item-attrs">
+                                    {leather && <span style={{ textTransform: 'capitalize' }}><strong>Leather:</strong> {leather}</span>}
+                                    {stitch && <span style={{ textTransform: 'capitalize' }}><strong>Stitch:</strong> {stitch}</span>}
+                                    {pattern && <span style={{ textTransform: 'capitalize' }}><strong>Pattern:</strong> {pattern}</span>}
+                                    <span><strong>Qty:</strong> {item.qty}</span>
+                                  </div>
+                                </>
+                              );
+                            })()
                           )}
                         </div>
                         <div className="co-item-price-block">
@@ -743,54 +762,67 @@ const CheckoutPage = () => {
                           <input type="text" name="cardName" className="co-input co-input-plain" placeholder="Name on card" value={formData.cardName} onChange={handleInputChange} autoComplete="cc-name" />
                         </div>
                       </div>
-                      <h4 style={{fontSize: '13px', margin: '15px 0 10px'}}>Billing Address</h4>
-                      <div className="co-form-group" style={{marginBottom: '10px'}}>
-                        <input
-                          type="text"
-                          name="billingAddress"
-                          className="co-input co-input-plain"
-                          placeholder="Street address"
-                          value={formData.billingAddress}
-                          onChange={handleInputChange}
-                          autoComplete="billing address-line1"
-                        />
-                      </div>
-                      <div className="co-form-row">
-                        <div className="co-form-group">
+                      <h4 style={{ fontSize: '13px', margin: '15px 0 10px' }}>Billing Address</h4>
+
+                      {physicalCount > 0 && (
+                        <label className="co-save-card" style={{ marginBottom: 10 }}>
+                          <input type="checkbox" checked={sameAsShipping} onChange={e => setSameAsShipping(e.target.checked)} />
+                          Same as shipping address
+                        </label>
+                      )}
+
+                      {!useShipping && (<>
+
+
+                        <div className="co-form-group" style={{ marginBottom: '10px' }}>
                           <input
                             type="text"
-                            name="billingCity"
+                            name="billingAddress"
                             className="co-input co-input-plain"
-                            placeholder="City"
-                            value={formData.billingCity}
+                            placeholder="Street address"
+                            value={formData.billingAddress}
                             onChange={handleInputChange}
-                            autoComplete="billing address-level2"
+                            autoComplete="billing address-line1"
                           />
                         </div>
-                        <div className="co-form-group">
-                          <input
-                            type="text"
-                            name="billingState"
-                            className="co-input co-input-plain"
-                            placeholder="State / Province"
-                            value={formData.billingState}
-                            onChange={handleInputChange}
-                            autoComplete="billing address-level1"
-                          />
+                        <div className="co-form-row">
+                          <div className="co-form-group">
+                            <input
+                              type="text"
+                              name="billingCity"
+                              className="co-input co-input-plain"
+                              placeholder="City"
+                              value={formData.billingCity}
+                              onChange={handleInputChange}
+                              autoComplete="billing address-level2"
+                            />
+                          </div>
+                          <div className="co-form-group">
+                            <input
+                              type="text"
+                              name="billingState"
+                              className="co-input co-input-plain"
+                              placeholder="State / Province"
+                              value={formData.billingState}
+                              onChange={handleInputChange}
+                              autoComplete="billing address-level1"
+                            />
+                          </div>
+                          <div className="co-form-group">
+                            <input
+                              type="text"
+                              name="billingZip"
+                              className="co-input co-input-plain"
+                              placeholder="Postal code"
+                              value={formData.billingZip}
+                              onChange={handleInputChange}
+                              maxLength="10"
+                              autoComplete="billing postal-code"
+                            />
+                          </div>
                         </div>
-                        <div className="co-form-group">
-                          <input
-                            type="text"
-                            name="billingZip"
-                            className="co-input co-input-plain"
-                            placeholder="Postal code"
-                            value={formData.billingZip}
-                            onChange={handleInputChange}
-                            maxLength="10"
-                            autoComplete="billing postal-code"
-                          />
-                        </div>
-                      </div>
+                      </>)}
+
                       <label className="co-save-card">
                         <input type="checkbox" checked={saveCard} onChange={e => setSaveCard(e.target.checked)} />
                         Save this card for future purchases
@@ -933,7 +965,7 @@ const CheckoutPage = () => {
         <div className="co-bottom-guarantee">
           <ShieldIcon size={18} /> <span>30-Day Money Back Guarantee</span>
         </div>
-        
+
         <button
           className="co-btn-pay-bar"
           onClick={handlePayClick}

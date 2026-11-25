@@ -22,5 +22,6 @@ router.post('/apparel-logo', (req, res, next) => {
   });
 }, uploadController.uploadApparelLogo);
 
+router.post('/apparel-logo/sign', uploadController.signApparelLogoUpload);
 
 module.exports = router;

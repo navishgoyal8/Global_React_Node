@@ -1,0 +1,20 @@
+.tc-contact-overlay { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(15,23,42,.65); backdrop-filter: blur(4px); }
+.tc-contact { width: 100%; max-width: 420px; max-height: 100%; overflow-y: auto; padding: 22px; background: #fff; border-radius: 16px; box-shadow: 0 20px 25px -5px rgba(0,0,0,.2); animation: tc-pop .2s ease; font-family: 'Inter', -apple-system, 'Segoe UI', Roboto, sans-serif; color: #0f172a; box-sizing: border-box; }
+.tc-contact *, .tc-contact *::before, .tc-contact *::after { box-sizing: border-box; }
+.tc-contact-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
+.tc-contact-head h3 { margin: 0; font-size: 18px; font-weight: 700; }
+.tc-contact-head p { margin: 4px 0 0; font-size: 13px; color: #64748b; }
+.tc-x { flex-shrink: 0; width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; border: none; border-radius: 50%; background: #f1f5f9; color: #475569; cursor: pointer; }
+.tc-contact-row { display: flex; align-items: center; gap: 14px; padding: 12px; margin-bottom: 8px; border: 1px solid #e2e8f0; border-radius: 12px; text-decoration: none; color: #0f172a; transition: border-color .15s, background .15s; }
+.tc-contact-row:hover { border-color: #1a5cf5; background: #eff4ff; }
+.tc-contact-ic { flex-shrink: 0; width: 42px; height: 42px; display: flex; align-items: center; justify-content: center; border-radius: 50%; color: #fff; }
+.tc-contact-row .t { font-size: 14.5px; font-weight: 600; }
+.tc-contact-row .s { font-size: 12px; color: #64748b; word-break: break-all; }
+@keyframes tc-pop { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes tc-up { from { transform: translateY(100%); } to { transform: none; } }
+
+/* phones: slide up as a bottom sheet */
+@media (max-width: 520px) {
+  .tc-contact-overlay { align-items: flex-end; padding: 0; }
+  .tc-contact { max-width: none; border-radius: 16px 16px 0 0; padding-bottom: calc(22px + env(safe-area-inset-bottom, 0px)); animation: tc-up .25s ease; }
+}
