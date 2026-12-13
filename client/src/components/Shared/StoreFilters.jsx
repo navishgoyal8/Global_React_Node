@@ -259,18 +259,18 @@ const StoreFilters = ({ tab, masterFilters, years = [], subCategories = [], conv
     );
   }
 
-    // Seat Covers / All: same Category tab-switcher as the other tabs
-  if (!isConv && !isWrap) {
-    return (
-      <div className="sf-filters sf-apparel">
-        <div className="sf-box sf-cat">
-          <span className="sf-label">Category</span>
-          <span className="sf-bar" />
-          <CategoryTabSelect tab={tab} onTabChange={onTabChange} />
-        </div>
-      </div>
-    );
-  }
+  //   // Seat Covers / All: same Category tab-switcher as the other tabs
+  // if (!isConv && !isWrap) {
+  //   return (
+  //     <div className="sf-filters sf-apparel">
+  //       <div className="sf-box sf-cat">
+  //         <span className="sf-label">Category</span>
+  //         <span className="sf-bar" />
+  //         <CategoryTabSelect tab={tab} onTabChange={onTabChange} />
+  //       </div>
+  //     </div>
+  //   );
+  // }
 
   const submit = (e) => { e.preventDefault(); onSearch(draft); };
 

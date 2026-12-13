@@ -21,6 +21,8 @@ import ApparelQuantity from './pages/Apparels/ApparelQuantity';
 import SeatCoverEditor from './pages/Apparels/SeatCoverEditor';
 import SeatCoverReview from './pages/Seat-Covers/SeatCoverReview';
 import SeatCoverQuantity from './pages/Seat-Covers/SeatCoverQuantity';
+import PublicWrapContract from './components/Invoices/PublicWrapContract';
+import PublicVendorContract from './components/Invoices/PublicVendorContract';
 
 const ProtectedRoute = ({ children }) => {
   const token = localStorage.getItem('token');
@@ -96,6 +98,16 @@ function App() {
       <Route 
         path="/sales/crm/referral-agreement/:token" 
         element={<PublicReferralAgreement />} 
+      />
+
+      <Route 
+        path="/sales/crm/wrap-contract/:token" 
+        element={<PublicWrapContract />} 
+      />
+
+      <Route 
+        path="/sales/crm/vendor-contract/:token" 
+        element={<PublicVendorContract />} 
       />
 
       <Route 

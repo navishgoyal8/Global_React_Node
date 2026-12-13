@@ -8,6 +8,11 @@ import CrmQuickNav from '../../components/Navigation/CrmQuickNav';
 import VehicleAgreementCard from '../../components/Invoices/VehicleAgreementCard';
 import VehicleConsignmentSummary from '../../components/Invoices/VehicleConsignmentSummary';
 import { getConsignments } from '../../components/Invoices/vehicleAgreementUtils';
+import { computeSprinterTotals } from '../../components/Invoices/SprinterConversionPicker';
+import WrapContractCard from '../../components/Invoices/WrapContractCard';
+import VendorContractCard from '../../components/Invoices/VendorContractCard';
+// import PublicWrapContract from '../../components/Invoices/PublicWrapContract';
+
 
 const AVAILABLE_COLORS = [
   { name: 'white', hex: '#ffffff' },
@@ -154,7 +159,7 @@ const formatSendStamp = (dateVal, timeVal) => {
   return `${SCHEDULE_STAMP_MONTHS[dt.getMonth()]} ${dt.getDate()}, ${String(dt.getFullYear()).slice(-2)} ${h}:${mm}${ampm}`;
 };
 
-const PACKAGE_TYPES = ['L', 'M', 'A', 'R'];
+const PACKAGE_TYPES = ['L', 'M', 'A', 'R', 'W', 'B'];
 
 // Admin-panel / frontend orders store each line's `type` as the numeric
 // sale_products.type (1=Listing, 2=Membership, 3=Ads, 5=Seat Covers, 6=Renewal),
@@ -221,6 +226,8 @@ const PAY_LINK_EMAIL = {
     A: '/api/sendAdsPaymentLinkEmail'
   },
 };
+
+
 
 const parseLegacySpecs = (specsStr) => {
   let color = null;
@@ -668,6 +675,8 @@ const CreateInvoicePage = () => {
   const [payLinkPhone, setPayLinkPhone] = useState('');
   const [payLinkEmail, setPayLinkEmail] = useState('');
   const [emailSendingKind, setEmailSendingKind] = useState(null); // 'M' | 'L' | 'A' for "Email the person"
+  const [isAddingApparel, setIsAddingApparel] = useState(false);
+  const [logoModalUrl, setLogoModalUrl] = useState(null);
 
   const [agreementBillTo, setAgreementBillTo] = useState('');
   const [agreementPhone, setAgreementPhone] = useState('');
@@ -683,6 +692,8 @@ const CreateInvoicePage = () => {
   const [adLinkCopied, setAdLinkCopied] = useState(false);
   const [adContractId, setAdContractId] = useState(null);
   const [adContractToken, setAdContractToken] = useState('');
+
+
 
   // Values that live ONLY on ad_contracts and are written by the legacy admin
   // panel, not by the CRM. They are fetched for display so the invoice page
@@ -738,7 +749,7 @@ const CreateInvoicePage = () => {
   }, [cartItems]);
 
   const hasPhysical = useMemo(() => {
-    return cartItems.some(i => i.type === 'P' || !i.type);
+    return cartItems.some(i => i.type === 'P' || i.type === 'W' || i.type === 'S' || !i.type);
   }, [cartItems]);
 
   const hasApparel = useMemo(() => cartItems.some(i => i.type === 'W'), [cartItems]);
@@ -1065,7 +1076,7 @@ const CreateInvoicePage = () => {
       const item = cartItems.find(i => i.type === kind);
       if (!item) { alert('⚠️ That item is not in the invoice anymore.'); return; }
       const builder = TEMPLATE_MAIL_BUILDERS[kind]; // no more early-return needed for any kind now
-      const payload = await builder(item, {invoiceId, userId});
+      const payload = await builder(item, { invoiceId, userId });
       if (!payload) return;
       const result = await sendPayLinkTemplateEmail(kind, payload);
       console.log(`[email-send:${kind}] payload=`, payload);
@@ -1388,24 +1399,59 @@ const CreateInvoicePage = () => {
     if (items.length > 0) setCartItems(enforceSinglePackageKind(items));
   }, [selectedListings, selectedMemberships, selectedProducts, selectedAdPackage, selectedAdFeatures, invoiceIdFromCRM, packagesLoaded, adPackages, listingPackages, membershipPackages]);
 
-  const TYPE_LABELS = { 
-      P: 'Seat Covers', 
-      L: 'Listings', 
-      M: 'Memberships', 
-      A: 'Ads Package', 
-      V: 'Vehicles', 
-      R: 'Renewals',
-      W: 'Apparel' 
+  const TYPE_LABELS = {
+    P: 'Seat Covers',
+    L: 'Listings',
+    M: 'Memberships',
+    A: 'Ads Package',
+    V: 'Vehicles',
+    R: 'Renewals',
+    W: 'Apparel',
+    B: 'Vehicle Wraps'
   };
 
   const TYPE_TO_LINK_KEY = { L: 'listing', M: 'membership', A: 'ads' };
   const vehicleItems = cartItems.filter(i => i.type === 'V');
+  const apparelItems = cartItems.filter(i => i.type === 'W');
+  const wrapItems = cartItems.filter(i => i.type === 'B');
+
+  // Everything already captured in "Add Items" for each wrap, plus the customer.
+  // The contract card shows these read-only and never asks for them again.
+  const wrapContractPrefill = useMemo(() => ({
+    customer: {
+      name: customerInfo.name,
+      company: customerInfo.company,
+      email: customerInfo.email,
+      phone: customerInfo.phone,
+    },
+    wraps: wrapItems.map(item => {
+      const w = item.wrap || {};
+      const width = Number(w.w) || 0;
+      const height = Number(w.h) || 0;
+      const qty = Number(w.qty) || 1;
+      return {
+        itemId: item.id,
+        name: item.name,
+        img: item.img || null,
+        price: Number(item.price) || 0,
+        ...w,                              // brand, warranty, w, h, qty and any other wrap field
+        sqft: width * height * qty,
+      };
+    }),
+  }), [wrapItems, customerInfo.name, customerInfo.company, customerInfo.email, customerInfo.phone]);
+
+
+  const sprinterItems = cartItems.filter(i => i.type === 'S');
+  const tableItems = cartItems.filter(i => i.type !== 'W' && i.type !== 'B' && i.type !== 'S');
+  const apparelPieces = apparelItems.reduce((sum, i) => sum + (Number(i.quantity) || 0), 0);
+  const apparelSubtotal = apparelItems.reduce((sum, i) => sum + (Number(i.price) || 0) * (Number(i.quantity) || 1), 0);
+
   const vehicleKey = (v) => String(v.id ?? v.itemId);
   // Only count agreements for vehicles that are still attached
   const referralFeeTotal = vehicleItems.reduce(
     (sum, v) => sum + (parseFloat(vehicleAgreements[vehicleKey(v)]?.referral?.amount) || 0), 0
   );
-  const itemizedGroups = ['P', 'L', 'M', 'A', 'V', 'R','W'].reduce((acc, type) => {
+  const itemizedGroups = ['P', 'L', 'M', 'A', 'V', 'R', 'W', 'B', 'S'].reduce((acc, type) => {
     const items = cartItems.filter(i => i.type === type);
     if (items.length > 0) {
       // Ads line = monthly rate × selected payment term months (e.g. 3 months
@@ -1726,6 +1772,62 @@ const CreateInvoicePage = () => {
     fetchSystemUsers();
     fetchAllPackages();
   }, []);
+
+  useEffect(() => {
+    if (!packagesLoaded || !restoreSettled) return;
+
+    let pending = null;
+    try {
+      pending = JSON.parse(sessionStorage.getItem('crm_pending_apparel') || 'null');
+    }
+    catch (e) {
+      console.error('Failed to get pending item', e);
+    }
+
+    try {
+      sessionStorage.removeItem('crm_apparel_target_invoice');
+    }
+    catch (e) {
+      console.error('Failed to remove target invoice!', e);
+    }
+
+    let draft = null;
+    try {
+      draft = JSON.parse(sessionStorage.getItem('crm_apparel_draft') || 'null');
+    }
+    catch (e) {
+      console.error('Failed to get draft item', e);
+    }
+
+    try {
+      sessionStorage.removeItem('crm_apparel_draft');
+    }
+    catch (e) {
+      console.error('Failed to remove draft item', e);
+    }
+
+    if (draft && !currentInvoiceId) {
+      setCustomerInfo(prev => ({ ...prev, ...draft.customerInfo }));
+      if (draft.selectedUserId) setSelectedUserId(draft.selectedUserId);
+      if (draft.contactMode) setContactMode(draft.contactMode);
+      if (draft.notes) setNotes(draft.notes);
+    }
+
+    if (!Array.isArray(pending) || pending.length === 0) return;
+    try {
+      sessionStorage.removeItem('crm_pending_apparel');
+    }
+    catch (e) {
+      console.error('Failed to remove pending apparel', e);
+    }
+
+    setCartItems(prev => {
+      if (prev.some(i => PACKAGE_TYPES.includes(i.type) && i.type !== 'W')) return prev;
+      const ids = new Set(pending.map(p => p.id));
+      return [...prev.filter(i => !ids.has(i.id)), ...pending];
+    });
+
+  }, [packagesLoaded, restoreSettled]);
 
   // ─────────────────────────────────────────────────────────────────────────────
   // 💡 CENTRALIZED SMART URL GENERATION
@@ -2456,29 +2558,46 @@ const CreateInvoicePage = () => {
       const res = await fetch(`${API_BASE_URL}/referrals?invoiceId=${currentInvoiceId}`);
       const json = await res.json();
       if (!json.success) return;
-      
+
       setVehicleAgreements(prev => {
         const next = { ...prev };
         (json.referrals || []).forEach(r => {
           const k = String(r.vehicleKey);
-          next[k] = { 
-            ...(next[k] || {}), 
-            referral: { ...r.form, id: r.id, status: r.status, stamp: r.stamp } 
+          next[k] = {
+            ...(next[k] || {}),
+            referral: { ...r.form, id: r.id, status: r.status, stamp: r.stamp }
           };
         });
         return next;
       });
-    } catch (e) { 
-      console.error('Failed to load referrals', e); 
+    } catch (e) {
+      console.error('Failed to load referrals', e);
     }
   }, [currentInvoiceId]);
 
-  useEffect(() => { 
+  useEffect(() => {
     if (restoreSettled) {
       loadConsignments();
       loadReferrals();
     }
   }, [restoreSettled, loadConsignments, loadReferrals]);
+
+  const [wrapContract, setWrapContract] = useState(null);
+
+  const loadWrapContract = useCallback(async () => {
+    if (!currentInvoiceId) return;
+    try {
+      const res = await fetch(`${API_BASE_URL}/wrap-contracts?invoiceId=${currentInvoiceId}`);
+      const json = await res.json();
+      if (json.success) setWrapContract((json.contracts || [])[0] || null);
+    } catch (e) { console.error('Failed to load wrap contract', e); }
+  }, [currentInvoiceId]);
+
+  useEffect(() => { if (restoreSettled) loadWrapContract(); }, [restoreSettled, loadWrapContract]);
+  useEffect(() => {
+    window.addEventListener('focus', loadWrapContract);
+    return () => window.removeEventListener('focus', loadWrapContract);
+  }, [loadWrapContract]);
 
   // pick up "Signed" without a manual reload
   // pick up "Signed" without a manual reload for both agreements
@@ -3089,6 +3208,26 @@ const CreateInvoicePage = () => {
     }
   };
 
+  const handleAddApparelFromFrontEnd = async () => {
+
+    if (cartItems.some(i => PACKAGE_TYPES.includes(i.type) && i.type !== 'W')) {
+      alert('⚠️ An invoice can hold only one kind of item. Remove the Listing / Membership / Ads / Renewal first, then add apparel.');
+      return;
+    }
+
+    try {
+      sessionStorage.setItem('crm_apparel_target_invoice', currentInvoiceId ? String(currentInvoiceId) : 'new');
+      if (!currentInvoiceId) {
+        sessionStorage.setItem('crm_apparel_draft', JSON.stringify({ customerInfo, selectedUserId, contactMode, notes }));
+      }
+    }
+    catch (e) {
+      console.error('Failed to store invoice data for apparel:', e);
+    }
+
+    navigate('/sales/crm/apparel');
+  }
+
   // ── AUTOSAVE ────────────────────────────────────────────────────────────────
   // Persist customer details, cart, discounts, notes and totals automatically
   // whenever any of them change (debounced). The invoice is CREATED on the first
@@ -3112,7 +3251,10 @@ const CreateInvoicePage = () => {
     paymentType,
     notes,
     JSON.stringify(cartItems.map(i => [i.id, i.type, i.itemId, i.price, i.quantity, i.covers,
-                  i.type === 'W' ? [i.color, i.sizes, i.decoration, i.modifyBy, i.options, i.placements, i.logoUrl, i.notes, i.supplierId] : null])),    
+    i.type === 'W' ? [i.color, i.sizes, i.decoration, i.modifyBy, i.options, i.placements, i.logoUrl, i.notes, i.supplierId]
+      : i.type === 'S' ? i.sprinter
+        : i.type === 'B' ? [i.wrap, i.img]
+          : null])),
     JSON.stringify(allTexts.map(s => [s.id, s.date || s.send_date, s.time || s.send_time, s.discount ?? s.discount_offered ?? 0, s.attach_pay_link ?? s.attachPayLink ?? false, (s.messageBody || s.message_body || '').length])),
     JSON.stringify(allEmails.map(s => [s.id, s.date || s.send_date, s.time || s.send_time, s.discount ?? s.discount_offered ?? 0, s.attach_pay_link ?? s.attachPayLink ?? false, (s.messageBody || s.message_body || '').length])),
   ].join('|');
@@ -3122,6 +3264,8 @@ const CreateInvoicePage = () => {
     if (!packagesLoaded) return;
     if (!restoreSettledRef.current) return;
     if (!currentInvoiceId && !hasContent) return;
+    if (!currentInvoiceId && cartItems.length === 0) return;
+
     const t = setTimeout(() => {
       persistInvoice()
         .then(() => {
@@ -3461,6 +3605,80 @@ const CreateInvoicePage = () => {
     }
   };
 
+  const apparelPanel = (
+    <div className="ci-panel" style={{ boxShadow: 'none', margin: 0, border: '1px solid #e1e4e8', borderRadius: 8, padding: '12px 14px' }}>
+      <div className="ci-panel-hdr" onClick={() => toggleSection('apparel')}>
+        <h3 className="ci-panel-title">👕 Apparel</h3>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <button
+            className="btn-ghost"
+            style={{ fontSize: 12, padding: '5px 10px', color: '#2563eb', borderColor: '#bfdbfe' }}
+            disabled={isAddingApparel}
+            onClick={(e) => { e.stopPropagation(); handleAddApparelFromFrontEnd(); }}
+          >
+            {isAddingApparel ? '⏳ Saving…' : (
+              <>
+                <span className="ap-add-long">+ Add Apparel From Front End</span>
+                <span className="ap-add-short">+ Add</span>
+              </>
+            )}
+          </button>
+          <span className={`ci-chevron ${!collapsedSections.apparel ? 'open' : ''}`}>▲</span>
+        </div>
+      </div>
+
+      {!collapsedSections.apparel && (apparelItems.length === 0 ? (
+        <div style={{ padding: '18px 0 6px', textAlign: 'center', color: '#9ca3af', fontSize: 13 }}>
+          No apparel yet. Tap "+ Add" to pick and customize items.
+        </div>
+      ) : (
+        <>
+          <div className="ap-list">
+            {apparelItems.map(item => {
+              const sizes = Object.entries(item.sizes || {}).filter(([, q]) => Number(q) > 0);
+              const pieces = Number(item.quantity) || 0;
+              const unit = Number(item.price) || 0;
+              const placements = (item.placements || []).join(', ');
+              return (
+                <div className="ap-card" key={item.id}>
+                  {item.img && (
+                    <img
+                      className="ap-img" src={item.img} alt={item.name}
+                      onError={(e) => { e.currentTarget.style.display = 'none'; if (e.currentTarget.nextSibling) e.currentTarget.nextSibling.style.display = 'flex'; }}
+                    />
+                  )}
+                  <div className="ap-img-ph" style={!item.img ? { display: 'flex' } : undefined}>👕</div>
+
+                  <button className="ap-remove" onClick={() => handleRemoveItem(item.id)} title="Remove item">✕</button>
+
+                  <div className="ap-body">
+                    <div className="ap-name">{item.name}</div>
+                    <div className="ap-chips">
+                      {item.color && <span className="ap-chip">{item.color}</span>}
+                      {sizes.map(([s, q]) => <span key={s} className="ap-chip size">{s} × {q}</span>)}
+                      {item.decoration && <span className="ap-chip deco">{item.decoration}{placements ? ` · ${placements}` : ''}</span>}
+                    </div>
+                    {item.logoUrl && (
+                      <button type="button" className="ap-logo-btn" onClick={() => setLogoModalUrl(item.logoUrl)}>👁 View Logo</button>
+                    )}
+                    <div className="ap-bottom">
+                      <span className="ap-calc"><strong>{pieces}</strong> pcs × ${unit.toFixed(2)}</span>
+                      <span className="ap-amount">${(unit * pieces).toFixed(2)}</span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <div className="ap-total">
+            <span className="l">Total ({apparelItems.length} item{apparelItems.length === 1 ? '' : 's'} / {apparelPieces} pcs)</span>
+            <span className="v">${apparelSubtotal.toFixed(2)}</span>
+          </div>
+        </>
+      ))}
+    </div>
+  );
+
   return (
     <>
       <CrmQuickNav />
@@ -3598,6 +3816,33 @@ const CreateInvoicePage = () => {
         .dep-input:focus { border-color: #2563eb; }
         .amount-due-row { display: flex; justify-content: space-between; align-items: center; padding: 14px 0 0; border-top: 1px solid #e5e7eb; margin-top: 14px; font-size: 15px; font-weight: 700; color: #111827; }
 
+        /* APPAREL CARDS */
+.ap-list { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.ap-card { position: relative; display: flex; gap: 12px; padding: 12px; border: 1px solid #e5e7eb; border-radius: 10px; background: #fff; }
+.ap-img, .ap-img-ph { width: 64px; height: 64px; border-radius: 8px; flex-shrink: 0; background: #f3f4f6; object-fit: cover; }
+.ap-img-ph { display: none; align-items: center; justify-content: center; font-size: 24px; }
+.ap-body { flex: 1; min-width: 0; }
+.ap-name { font-size: 14px; font-weight: 700; color: #111827; padding-right: 34px; line-height: 1.3; word-break: break-word; }
+.ap-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.ap-chip { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 20px; background: #f1f5f9; color: #475569; text-transform: capitalize; }
+.ap-chip.size { background: #eff6ff; color: #1d4ed8; text-transform: none; }
+.ap-chip.deco { background: #f5f3ff; color: #6d28d9; text-transform: none; }
+.ap-bottom { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed #e5e7eb; }
+.ap-calc { font-size: 12px; color: #6b7280; }
+.ap-calc strong { color: #111827; }
+.ap-amount { font-size: 16px; font-weight: 800; color: #111827; }
+.ap-remove { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; border-radius: 6px; border: 1px solid #fecaca; background: #fef2f2; color: #ef4444; cursor: pointer; font-size: 13px; }
+.ap-logo-btn { margin-top: 8px; background: #eff6ff; border: 1px solid #bfdbfe; color: #2563eb; border-radius: 6px; font-size: 11px; font-weight: 700; padding: 4px 10px; cursor: pointer; }
+.ap-total { margin-top: 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; background: #dbeafe; border-radius: 10px; padding: 12px 14px; }
+.ap-total .l { font-size: 13px; font-weight: 600; color: #1e3a8a; }
+.ap-total .v { font-size: 20px; font-weight: 800; color: #1e3a8a; }
+.ap-add-short { display: none; }
+@media (max-width: 600px) {
+  .ap-add-long { display: none; }
+  .ap-add-short { display: inline; }
+  .ap-img, .ap-img-ph { width: 56px; height: 56px; }
+}
+  
         /* PAYMENT */
         .pm-top { display: flex; justify-content: space-between; align-items: center; font-size: 13px; margin: 14px 0 10px; }
         .pm-top span:first-child { color: #4b5563; font-weight: 600; }
@@ -4304,6 +4549,7 @@ const CreateInvoicePage = () => {
                 listingPackages={listingPackages}
                 membershipPackages={membershipPackages}
                 renewalPackages={renewalPackages}
+                apparelSlot={apparelPanel}
               />
 
               {vehicleItems.length > 0 && (
@@ -4327,6 +4573,50 @@ const CreateInvoicePage = () => {
                         onChange={(next) => setVehicleAgreements(prev => ({ ...prev, [vehicleKey(v)]: next }))}
                       />
                     ))}
+                  </div>
+                </div>
+              )}
+
+              {wrapItems.length > 0 && (
+                <WrapContractCard
+                  wrapItems={wrapItems}
+                  prefill={wrapContractPrefill}
+                  customer={customerInfo}
+                  invoiceId={currentInvoiceId}
+                  ensureInvoiceSaved={async () => {
+                    if (currentInvoiceId) return { invoiceId: currentInvoiceId };
+                    const d = await persistInvoiceOnce();
+                    return { invoiceId: d?.invoiceId || currentInvoiceId };
+                  }}
+                  data={wrapContract}
+                  onChange={setWrapContract}
+                />
+              )}
+
+              {wrapItems.length > 0 && (
+                <VendorContractCard
+                  wrapItems={wrapItems}
+                  invoiceId={currentInvoiceId}
+                  ensureInvoiceSaved={async () => {
+                    if (currentInvoiceId) return { invoiceId: currentInvoiceId };
+                    const d = await persistInvoiceOnce();
+                    return { invoiceId: d?.invoiceId || currentInvoiceId };
+                  }}
+                />
+              )}
+
+              {/* APPAREL */}
+
+
+              {logoModalUrl && (
+                <div className="modal-overlay" onClick={() => setLogoModalUrl(null)}>
+                  <div className="modal-box" style={{ maxWidth: 420 }} onClick={e => e.stopPropagation()}>
+                    <h3 className="modal-title">Customer Logo</h3>
+                    <img src={logoModalUrl} alt="Logo" style={{ maxWidth: '100%', maxHeight: 320, objectFit: 'contain', background: '#f3f4f6', borderRadius: 8 }} />
+                    <div className="modal-btns" style={{ marginTop: 16 }}>
+                      <a className="btn-ghost" href={logoModalUrl} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none' }}>Open / Download</a>
+                      <button className="btn-primary" onClick={() => setLogoModalUrl(null)}>Close</button>
+                    </div>
                   </div>
                 </div>
               )}
@@ -4359,13 +4649,13 @@ const CreateInvoicePage = () => {
                         </tr>
                       </thead>
                       <tbody>
-                        {cartItems.length === 0 ? (
+                        {tableItems.length === 0 && apparelItems.length === 0 && wrapItems.length === 0 && sprinterItems.length === 0 ? (
                           <tr>
                             <td colSpan="5" style={{ textAlign: 'center', padding: '30px 10px', color: '#6b7280' }}>
                               No items added. Please select a listing or membership from the CRM.
                             </td>
                           </tr>
-                        ) : cartItems.map((item, idx) => (
+                        ) : tableItems.map((item, idx) => (
                           <React.Fragment key={item.id || idx}>
                             <tr>
                               <td>
@@ -4425,17 +4715,16 @@ const CreateInvoicePage = () => {
                                 )}
                               </td>
                               <td style={{ textAlign: 'center' }}>
-                                {item.type === 'W'
-                                ? <span style={{ fontWeight: 600 }}>{item.quantity} pcs</span>
-                                : (
-                                  <div className="qty-ctrl" style={{ margin: '0 auto' }}>
-                                    <button className="qty-btn" onClick={() => handleUpdateQuantity(item.id, item.quantity + 1)}>▲</button>
-                                    <input type="number" className="qty-num" value={item.quantity}
-                                      onChange={e => handleUpdateQuantity(item.id, e.target.value)} min="1" />
-                                    <button className="qty-btn" onClick={() => handleUpdateQuantity(item.id, item.quantity - 1)}>▼</button>
-                                  </div>
-                                )}
-                                
+
+
+                                <div className="qty-ctrl" style={{ margin: '0 auto' }}>
+                                  <button className="qty-btn" onClick={() => handleUpdateQuantity(item.id, item.quantity + 1)}>▲</button>
+                                  <input type="number" className="qty-num" value={item.quantity}
+                                    onChange={e => handleUpdateQuantity(item.id, e.target.value)} min="1" />
+                                  <button className="qty-btn" onClick={() => handleUpdateQuantity(item.id, item.quantity - 1)}>▼</button>
+                                </div>
+
+
                               </td>
                               <td style={{ textAlign: 'right', color: '#374151' }}>
                                 <div style={{ position: 'relative', display: 'inline-block' }}>
@@ -4469,19 +4758,7 @@ const CreateInvoicePage = () => {
                                 }} title="Remove item">✕</button>
                               </td>
                             </tr>
-                            {item.type === 'W' && (
-  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
-    <span style={{ fontSize: 11, padding: '3px 8px', borderRadius: 5, background: '#f1f5f9', color: '#475569', fontWeight: 600 }}>Colour: {item.color || '-'}</span>
-    <span style={{ fontSize: 11, padding: '3px 8px', borderRadius: 5, background: '#ecfdf5', color: '#047857', fontWeight: 600 }}>
-      {Object.entries(item.sizes || {}).filter(([, q]) => q > 0).map(([s, q]) => `${s}:${q}`).join('  ') || 'No sizes yet'}
-    </span>
-    <span style={{ fontSize: 11, padding: '3px 8px', borderRadius: 5, background: '#eff6ff', color: '#3b28cc', fontWeight: 600 }}>
-      {item.decoration}{(item.placements || []).length ? ` · ${item.placements.join(', ')}` : ''}
-    </span>
-    {item.logoUrl && <span style={{ fontSize: 11, padding: '3px 8px', borderRadius: 5, background: '#fefce8', color: '#92400e', fontWeight: 600 }}>Logo attached</span>}
-    {item.supplierName && <span style={{ fontSize: 11, padding: '3px 8px', borderRadius: 5, background: '#f5f3ff', color: '#6d28d9', fontWeight: 600 }}>Supplier: {item.supplierName}</span>}
-  </div>
-)}
+
                             {item.type === 'V' && getConsignments(vehicleAgreements[vehicleKey(item)]).length > 0 && (
                               <tr>
                                 <td colSpan="5" style={{ padding: 0, textAlign: 'left' }}>
@@ -4494,6 +4771,131 @@ const CreateInvoicePage = () => {
                             )}
                           </React.Fragment>
                         ))}
+
+                        {apparelItems.length > 0 && (
+                          <>
+                            <tr>
+                              <td colSpan="5" style={{ padding: '14px 0 6px', fontSize: 12, fontWeight: 800, color: '#1e3a8a', textTransform: 'uppercase', letterSpacing: '0.05em', borderBottom: '1px solid #bfdbfe' }}>
+                                👕 Apparel ({apparelItems.length} item{apparelItems.length === 1 ? '' : 's'} / {apparelPieces} pcs)
+                              </td>
+                            </tr>
+                            <tr>
+                              <td colSpan="5" style={{ padding: '10px 0 4px', textAlign: 'left', borderBottom: 'none' }}>
+                                <div className="ap-list" style={{ marginTop: 0 }}>
+                                  {apparelItems.map(item => {
+                                    const sizes = Object.entries(item.sizes || {}).filter(([, q]) => Number(q) > 0);
+                                    const pieces = Number(item.quantity) || 0;
+                                    const unit = Number(item.price) || 0;
+                                    const placements = (item.placements || []).join(', ');
+                                    return (
+                                      <div className="ap-card" key={`inv-apparel-${item.id}`}>
+                                        {item.img && (
+                                          <img
+                                            className="ap-img" src={item.img} alt={item.name}
+                                            onError={(e) => { e.currentTarget.style.display = 'none'; if (e.currentTarget.nextSibling) e.currentTarget.nextSibling.style.display = 'flex'; }}
+                                          />
+                                        )}
+                                        <div className="ap-img-ph" style={!item.img ? { display: 'flex' } : undefined}>👕</div>
+
+                                        <button className="ap-remove" onClick={() => handleRemoveItem(item.id)} title="Remove item">✕</button>
+
+                                        <div className="ap-body">
+                                          <div className="ap-name">{item.name}</div>
+                                          <div className="ap-chips">
+                                            {item.color && <span className="ap-chip">{item.color}</span>}
+                                            {sizes.map(([s, q]) => <span key={s} className="ap-chip size">{s} × {q}</span>)}
+                                            {item.decoration && <span className="ap-chip deco">{item.decoration}{placements ? ` · ${placements}` : ''}</span>}
+                                          </div>
+                                          {item.logoUrl && (
+                                            <button type="button" className="ap-logo-btn" onClick={() => setLogoModalUrl(item.logoUrl)}>👁 View Logo</button>
+                                          )}
+                                          <div className="ap-bottom">
+                                            <span className="ap-calc"><strong>{pieces}</strong> pcs × ${unit.toFixed(2)}</span>
+                                            <span className="ap-amount">${(unit * pieces).toFixed(2)}</span>
+                                          </div>
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </td>
+                            </tr>
+                          </>
+                        )}
+
+                        {wrapItems.length > 0 && (
+                          <>
+                            <tr>
+                              <td colSpan="5" style={{ padding: '14px 0 6px', fontSize: 12, fontWeight: 800, color: '#1e3a8a', textTransform: 'uppercase', letterSpacing: '0.05em', borderBottom: '1px solid #bfdbfe' }}>
+                                🚌 Vehicle Wraps ({wrapItems.length})
+                              </td>
+                            </tr>
+                            {wrapItems.map(item => {
+                              const w = item.wrap || {};
+                              return (
+                                <tr key={`inv-wrap-${item.id}`}>
+                                  <td>
+                                    <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+                                      {item.img && <img src={item.img} alt="" style={{ width: 56, height: 44, borderRadius: 6, objectFit: 'contain', background: '#f3f4f6' }} />}
+                                      <div style={{ minWidth: 0 }}>
+                                        <div className="item-name">{item.name}</div>
+                                        <div className="item-desc">{w.brand} · {w.warranty} warranty</div>
+                                        <div className="item-desc">{w.w}×{w.h} ft · {w.qty} vehicle{Number(w.qty) === 1 ? '' : 's'}</div>
+                                      </div>
+                                    </div>
+                                  </td>
+                                  <td style={{ textAlign: 'center', fontWeight: 600 }}>{w.qty}</td>
+                                  <td style={{ textAlign: 'right', color: '#6b7280' }}>—</td>
+                                  <td style={{ textAlign: 'right', fontWeight: 600 }}>${Number(item.price).toFixed(2)}</td>
+                                  <td style={{ textAlign: 'right' }}>
+                                    <button onClick={() => handleRemoveItem(item.id)} title="Remove" style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#ef4444', borderRadius: 6, width: 28, height: 28, cursor: 'pointer' }}>✕</button>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </>
+                        )}
+
+                        {sprinterItems.length > 0 && (() => {
+                          const item = sprinterItems[0];
+                          const sp = item.sprinter || {};
+                          const t = computeSprinterTotals(sp);
+                          return (
+                            <>
+                              <tr>
+                                <td colSpan="5" style={{ padding: '14px 0 6px', fontSize: 12, fontWeight: 800, color: '#1e3a8a', textTransform: 'uppercase', letterSpacing: '0.05em', borderBottom: '1px solid #bfdbfe' }}>
+                                  🚐 Sprinter Conversion ({(sp.lines || []).filter(l => l.included !== false).length} items)
+                                </td>
+                              </tr>
+                              {(sp.lines || []).filter(l => l.included !== false).map(l => {
+                                const q = Math.max(1, parseInt(l.qty, 10) || 1);
+                                const p = parseFloat(l.price) || 0;
+                                return (
+                                  <tr key={`inv-sprinter-${l.id}`}>
+                                    <td><div className="item-name">{l.name}</div></td>
+                                    <td style={{ textAlign: 'center', fontWeight: 600 }}>{q}</td>
+                                    <td style={{ textAlign: 'right', color: '#6b7280' }}>{l.showPrice ? `$${p.toFixed(2)}` : '—'}</td>
+                                    <td style={{ textAlign: 'right', fontWeight: 600 }}>{l.showPrice ? `$${(p * q).toFixed(2)}` : '—'}</td>
+                                    <td></td>
+                                  </tr>
+                                );
+                              })}
+                              <tr>
+                                <td colSpan="3" style={{ textAlign: 'right', color: '#6b7280', fontSize: 12 }}>Other items total</td>
+                                <td style={{ textAlign: 'right', fontWeight: 600 }}>${t.otherTotal.toFixed(2)}</td>
+                                <td></td>
+                              </tr>
+                              <tr>
+                                <td colSpan="3" style={{ textAlign: 'right', fontWeight: 700 }}>Sprinter total</td>
+                                <td style={{ textAlign: 'right', fontWeight: 800 }}>${t.grandTotal.toFixed(2)}</td>
+                                <td style={{ textAlign: 'right' }}>
+                                  <button onClick={() => handleRemoveItem(item.id)} title="Remove" style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#ef4444', borderRadius: 6, width: 28, height: 28, cursor: 'pointer' }}>✕</button>
+                                </td>
+                              </tr>
+                            </>
+                          );
+                        })()}
+
                       </tbody>
                     </table>
                     <div style={{ marginTop: 20, borderTop: '2px solid #e5e7eb', paddingTop: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>

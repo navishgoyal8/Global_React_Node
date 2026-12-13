@@ -57,6 +57,9 @@ const consignmentRoutes = require('./src/routes/consignmentRoutes');
 const referralRoutes = require('./src/routes/referralRoutes');
 const { triggerReminders } = require('./src/controllers/followupController');
 const twilioController = require('./src/controllers/twilioController');
+const wrapContractRoutes = require('./src/routes/wrapContractRoutes');
+const vendorContractRoutes = require('./src/routes/vendorContractRoutes');
+const wrapContractTermsRoutes = require('./src/routes/wrapContractTermsRoutes');
 
 app.use('/api', chatRoutes);
 app.use('/api/users', userRoutes);
@@ -71,7 +74,9 @@ app.use('/api/emails', emailRoutes);
 app.use('/api/followups', followupRoutes);
 app.use('/api/consignments', consignmentRoutes);
 app.use('/api/referrals', referralRoutes);
-
+app.use('/api/wrap-contracts', wrapContractRoutes);  
+app.use('/api/vendor-contracts', vendorContractRoutes);
+app.use('/api/contract-terms', wrapContractTermsRoutes);
 
 cron.schedule('* * * * *', triggerReminders);
 // Fire due scheduled invoice messages. Each row is claimed (send_status) before

@@ -11,6 +11,7 @@ cloudinary.config({
 const FOLDERS = {
   apparel: 'globallimos_apparel',
   seatcover: 'globallimos_seatcovers',
+  wrap: 'globallimos_wraps',
 };
 // unknown or missing values fall back to apparel
 const folderFor = (req) => FOLDERS[req.query.kind] || FOLDERS.apparel;

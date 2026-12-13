@@ -7,6 +7,7 @@ import SmartImage from './SmartImage';
 import { useNavigate } from 'react-router-dom';
 import StarRating from './StarRating';                 // <-- add
 import { getRating } from '../../utils/ratings'; 
+import ApparelCard from './ApparelCard';
 
 // ── LOCAL SVGs (mirror lucide paths used by the reference) ──────────────────
 const makeIcon = (children) => {
@@ -30,12 +31,6 @@ const ChevronDownIcon = makeIcon(<path d="M6 9l6 6 6-6" />);
 const ChevronLeftIcon = makeIcon(<path d="M15 18l-6-6 6-6" />);
 const ChevronRightIcon = makeIcon(<path d="M9 18l6-6-6-6" />);
 const GridIcon = makeIcon(<><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></>);
-
-const HeartIcon = ({ size = 19, filled = false, color = '#94a3b8' }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill={filled ? '#f97316' : 'none'} stroke={filled ? '#f97316' : color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
-  </svg>
-);
 
 // ── DATA (hardcoded reference items) ────────────────────────────────────────
 const CATEGORIES = [
@@ -210,23 +205,6 @@ const TRUST_ITEMS = [
   { icon: ShieldIcon, title: 'Satisfaction', subtitle: 'Guaranteed' },
 ];
 
-const ColorDots = ({ product }) => {
-  const list = product.colorList && product.colorList.length
-    ? product.colorList
-    : [{ name: product.color, hex: product.colorHex || COLOR_SWATCH[product.color] || '#111318' }];
-  const MAX = 5;
-  const shown = list.slice(0, MAX);
-  const extra = list.length - shown.length;
-  return (
-    <div className="ap-dots" style={{ marginTop: 0 }} aria-label={`Colors: ${list.map((c) => c.name).join(', ')}`}>      
-      {shown.map((c, i) => (
-        <span key={`${c.hex}-${i}`} className="ap-dot" title={c.name} style={{ background: c.hex }} />
-      ))}
-      {extra > 0 && <span className="ap-dot-more">+{extra}</span>}
-    </div>
-  );
-};
-
 // ── PRODUCT THUMB ────────────────────────────────────────────────────────────
 const ProductThumb = ({ product }) => {
   const Icon = product.icon;
@@ -270,17 +248,13 @@ const placementPreview = (product) => {
   };
 };
 
-const PlaceholderPreview = ({ product, preview, onClick }) => {
+const PlaceholderPreview = ({ product, preview }) => {
   const [aspect, setAspect] = useState(1);
   return (
-    <div onClick={onClick} style={{ width: '100%', height: 250, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
-      <div style={{ position: 'relative', aspectRatio: aspect, maxWidth: '100%', maxHeight: '100%', ...(aspect >= 1 ? { width: '100%' } : { height: '100%' }) }}>
-        <img
-          src={preview.image}
-          alt={product.name}
-          onLoad={(e) => setAspect(e.target.naturalWidth / e.target.naturalHeight || 1)}
-          style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
-        />
+    <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div style={{ position: 'relative', aspectRatio: aspect, ...(aspect >= 4 / 3 ? { width: '100%' } : { height: '100%' }) }}>
+        <img src={preview.image} alt={product.name} onLoad={(e) => setAspect(e.target.naturalWidth / e.target.naturalHeight || 1)}
+          style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }} />
         <div style={{ position: 'absolute', left: `${preview.x}%`, top: `${preview.y}%`, width: `${preview.w}%`, height: `${preview.h}%`, transform: 'translate(-50%, -50%)', boxSizing: 'border-box', border: '1.5px dashed #334155', background: 'rgba(255,255,255,0.35)', containerType: 'size', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '4cqmin' }}>
           <span style={{ width: '44cqmin', height: '44cqmin', borderRadius: '50%', background: 'conic-gradient(#f59e0b, #ef4444, #0ea5e9, #16a34a, #f59e0b)' }} />
           <span style={{ fontSize: '14cqmin', fontWeight: 800, lineHeight: 1.05, color: '#0f172a', textAlign: 'center' }}>YOUR<br />LOGO</span>
@@ -469,67 +443,26 @@ export default function ApparelSection({ cart = [], handleApparelAdd, handleCust
     window.scrollTo(0, 0);
   };
 
-   const renderCard = (product) => {
-    const isFav = favorites.has(product.id);
-    const preview = placementPreview(product);
-    return (
-      <div key={product.id} className="product-card">
-        <div className="card-top">
-          <div></div>
-          <button
-            className="wishlist-btn"
-            onClick={(e) => { e.stopPropagation(); toggleFavorite(product.id); }}
-            aria-label="Toggle favorite"
-            style={{ borderColor: isFav ? '#ef4444' : '', backgroundColor: isFav ? '#fef2f2' : 'white', color: isFav ? '#ef4444' : '#9ca3af' }}
-          >
-            <HeartIcon filled={isFav} color={isFav ? '#ef4444' : '#9ca3af'} />
-          </button>
-        </div>
-
-        {preview?.image ? (
-          <PlaceholderPreview product={product} preview={preview} onClick={() => openDetail(product)} />
-        ) : product.image ? (
-          <img
-            src={product.image}
-            alt={product.name}
-            className="product-image"
-            onClick={() => openDetail(product)}
-            onError={(e) => { e.target.onerror = null; e.target.src = 'https://placehold.co/300x300/f3f4f6/9ca3af?text=No+Img'; }}
-          />
-        ) : (
-          <div onClick={() => openDetail(product)} style={{ cursor: 'pointer' }}><ProductThumb product={product} /></div>
-        )}
-
-        <div className="product-title" onClick={() => openDetail(product)} style={{ cursor: 'pointer' }}>{product.name}</div>
-<div className="product-category">Apparel</div>
-{product.rating > 0 && (
-  <div style={{ marginBottom: '10px' }}>
-    <StarRating rating={product.rating} count={product.reviewCount} size={18} />
-  </div>
-)}
-
-        <div className="mini-filters">
-         <div className="mini-filter-row" style={{ justifyContent: 'flex-start', gap: 12 }}>
-            <span className="mini-filter-label" style={{ flex: '0 0 auto', width: 'auto' }}>Colors</span>
-            <ColorDots product={product} />
-          </div>
-          {product.listDescription && (
-            <div className="product-desc" onClick={() => openDetail(product)} title={product.listDescription} style={{ marginTop: '10px' }}>{product.listDescription}</div>
-          )}
-        </div>
-
-        <div className="card-bottom" style={{ marginTop: '16px' }}>
-          <div className="price-row">
-            {product.originalPrice && <span className="original-price">${product.originalPrice.toFixed(2)}</span>}
-            <span className="current-price">${product.price.toFixed(2)}</span>
-          </div>
-          <div className="action-row">
-            <button className="btn-add-cart" onClick={() => openDetail(product)}>View</button>
-          </div>
-        </div>
-      </div>
-    );
-  };
+ const renderCard = (product) => {
+  const preview = placementPreview(product);
+  return (
+    <ApparelCard
+      key={product.id}
+      product={product}
+      wished={favorites.has(product.id)}
+      onToggleWish={toggleFavorite}
+      onOpen={() => openDetail(product)}
+      media={preview?.image ? (
+        <PlaceholderPreview product={product} preview={preview} />
+      ) : product.image ? (
+        <img src={product.image} alt={product.name} loading="lazy"
+          onError={(e) => { e.target.onerror = null; e.target.src = 'https://placehold.co/300x300/f3f4f6/9ca3af?text=No+Img'; }} />
+      ) : (
+        <ProductThumb product={product} />
+      )}
+    />
+  );
+};
 
 
   if (configuring) {
@@ -660,7 +593,7 @@ export default function ApparelSection({ cart = [], handleApparelAdd, handleCust
           </div>
 
           {/* Product grid */}
-          <div className="product-grid">
+          <div className="product-grid scc-grid">
             {pageItems.map(renderCard)}
 
             {isLoading && (

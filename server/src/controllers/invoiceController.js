@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const bcrypt = require('bcrypt');
 const db = require('../config/db');
 const client = require('twilio')(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_AUTH_TOKEN);
 
@@ -11,9 +12,7 @@ const resolveGlobalLimoUserId = async ({ email, firstName, lastName, phone }) =>
 
   const [existing] = await db.query('SELECT id FROM global_limo_user WHERE email = ?', [email]);
   if (existing.length > 0) return existing[0].id;
-
-  const crypto = require('crypto');
-  const bcrypt = require('bcrypt');
+  
   const generatedPassword = crypto.randomBytes(4).toString('hex');
   const hashedPassword = await bcrypt.hash(generatedPassword, 10);
 
@@ -269,7 +268,7 @@ exports.generateAndSendPayLink = async (req, res) => {
     // Does this cart contain seat covers (physical items)? If so, the
     // frontend already put the correct cart link inside customMessage —
     // don't mint a second buy_package token link on top of it.
-    const hasPhysical = (items || []).some(i => i.type === 'P' || !i.type);
+    const hasPhysical = (items || []).some(i => i.type === 'P' || i.type === 'W' || !i.type);
 
     let checkoutUrl = null;
     let finalMessage = customMessage;
@@ -456,23 +455,17 @@ const ensureInvoiceTypeColumn = async () => {
 
 // Map a cart item's internal type letter to the sale_products.type code.
 // 'V' (consigned vehicles) is invoice type 7.
-const ITEM_TYPE_TO_SALE_TYPE = { L: 1, M: 2, A: 3, P: 5, R: 6, V: 7 };
+const ITEM_TYPE_TO_SALE_TYPE = { L: 1, M: 2, A: 3, P: 5, W: 5, R: 6, V: 7, B: 8, S: 9 };
 
 const deriveInvoiceType = (items) => {
-  if (!Array.isArray(items) || items.length === 0) return null;
-  const present = [...new Set((items || []).map(i => i && i.type).filter(Boolean))];
-  if (present.length === 0) return null;
-  // Prefer in order: Vehicles, Listing, Membership, Ads, Renewal, Seat covers
-  // (apparel). Vehicles come first because an invoice is either a vehicle
-  // (consignment) invoice OR a package invoice - the two are mutually exclusive
-  // in the UI - so if a legacy/mixed cart somehow carries both, the attached
-  // vehicle is what the invoice is actually about.
-  const priority = ['V', 'L', 'M', 'A', 'R', 'P'];
+  if (!Array.isArray(items) || items.length === 0) return 0;
+  const present = [...new Set(items.map(i => i && i.type).filter(Boolean))];
+  const priority = ['V', 'B', 'S', 'L', 'M', 'A', 'R', 'P', 'W'];
   for (const kind of priority) {
     if (present.includes(kind)) return ITEM_TYPE_TO_SALE_TYPE[kind];
   }
-  const firstKind = present[0];
-  return ITEM_TYPE_TO_SALE_TYPE[firstKind] != null ? ITEM_TYPE_TO_SALE_TYPE[firstKind] : null;
+  const mapped = ITEM_TYPE_TO_SALE_TYPE[present[0]];
+  return mapped != null ? mapped : 0;   // never return null: the column rejects it
 };
 
 exports.createInvoice = async (req, res) => {
@@ -807,7 +800,7 @@ exports.sendScheduledMessages = async () => {
       let msgDisc = null;
       try {
         cartItems = JSON.parse(msg.items_json || '[]');
-        hasPhysical = cartItems.some(i => i.type === 'P' || !i.type);
+        hasPhysical = cartItems.some(i => i.type === 'P' || i.type === 'W' || !i.type);
         disc = (() => { try { return JSON.parse(msg.invoice_discount_details || '{}'); } catch (e) { return {}; } })();
         msgDisc = (() => { try { return JSON.parse(msg.discount_details || 'null'); } catch (e) { return null; } })();
       } catch (e) { /* ignore */ }
@@ -1003,6 +996,14 @@ exports.chargeInvoice = async (req, res) => {
       }
     }
 
+  const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+  const pieceCount = (i) => Object.values(i.sizes || {}).reduce((s, q) => s + (parseInt(q, 10) || 0), 0) || parseInt(i.quantity, 10) || 0;
+  const apparelSubtotal = round2(apparelItems.reduce((s, i) => s + (parseFloat(i.price) || 0) * pieceCount(i), 0));
+  const mixed = physicalItems.length > 0 && apparelItems.length > 0;
+  const physicalTotal = mixed ? Math.max(0, round2(totalDue - apparelSubtotal)) : totalDue;
+  const physicalPaid  = mixed && totalDue > 0 ? round2(amountPaid * (physicalTotal / totalDue)) : amountPaid;
+  let physicalOrderId = null;
+
     // ==========================================
     // 3. ACTIVATE MEMBERSHIPS & LISTINGS
     // ==========================================
@@ -1068,11 +1069,11 @@ exports.chargeInvoice = async (req, res) => {
           userId, customerData.firstName, customerData.lastName, customerData.email, customerData.phone,
           busDetail, busDetail, customerData.city, customerData.state, customerData.address, customerData.zip,
           customerData.city, customerData.state, customerData.zip, customerData.address,
-          totalDue.toString(), totalDue, payStatus, amountPaid, userId
+          physicalTotal.toString(), physicalTotal, payStatus, physicalPaid, userId
         ]
       );
 
-      const physicalOrderId = orderResult.insertId;
+      physicalOrderId = orderResult.insertId;
 
       for (let item of physicalItems) {
         const qty = item.quantity || item.qty || 1;
@@ -1093,9 +1094,7 @@ exports.chargeInvoice = async (req, res) => {
 // 5. PROCESS APPAREL
 // ==========================================
 if (apparelItems.length > 0) {
-  const apparelSubtotal = apparelItems.reduce(
-    (s, i) => s + (parseFloat(i.price) || 0) * (parseInt(i.quantity, 10) || 1), 0);
-  const mixed = physicalItems.length > 0;
+  
   const groupRef = mixed ? `crm-${invoiceId || Date.now()}` : null;
 
   // When seat covers share the checkout, link both orders into one card
@@ -1104,8 +1103,9 @@ if (apparelItems.length > 0) {
   }
 
   const orderAmount = mixed ? apparelSubtotal : totalDue;
-  const paidAmount  = mixed && totalDue > 0 ? Math.round(amountPaid * (apparelSubtotal / totalDue) * 100) / 100 : amountPaid;
-  const busDetail   = apparelItems.map(i => `${i.name} (${i.color}) x${i.quantity}`).join(' | ');
+  const paidAmount = mixed ? Math.max(0, round2(amountPaid - physicalPaid)) : amountPaid;
+  const busDetail = apparelItems.map(i => `${i.name} (${i.color}) x${pieceCount(i)}`).join(' | ');
+
 
   const [apOrder] = await connection.query('INSERT INTO orders SET ?', [{
     user_id: userId, type: 1, business_name: '',
@@ -1132,7 +1132,7 @@ if (apparelItems.length > 0) {
     if (pieces <= 0) throw new Error(`"${item.name}" has no sizes/quantities selected.`);
 
     const unit  = parseFloat(item.price) || 0;
-    const total = unit * pieces;
+    const total = round2(unit * pieces);
 
     const [pRows] = await connection.query('SELECT id FROM products WHERE id = ? AND is_deleted = 0', [item.itemId]);
     if (!pRows.length) throw new Error(`Apparel product ${item.itemId} no longer exists.`);

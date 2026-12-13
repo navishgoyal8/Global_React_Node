@@ -8,6 +8,13 @@
     </svg>
   );
 
+  const CartIcon = () => (
+  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <circle cx="8" cy="21" r="1" /><circle cx="19" cy="21" r="1" />
+    <path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12" />
+  </svg>
+);
+
   export default function ApparelReview() {
     const { id } = useParams();
     const navigate = useNavigate();
@@ -41,21 +48,27 @@
           .rv-note { background: #eef2f9; border-radius: 16px; padding: 20px; display: flex; gap: 12px; }
           .rv-note h3 { margin: 0 0 6px; font-size: 18px; font-weight: 800; }
           .rv-note p { margin: 0; font-size: 15px; line-height: 1.5; }
-          .rv-actions { margin-top: auto; padding-top: 24px; display: grid; gap: 12px; background: #fff; }
+          .rv-actions { margin-top: auto; padding-top: 24px; display: grid; gap: 12px; background: #fff; border-top: 1px solid #e2e8f0; }
           .rv-check { display: flex; gap: 12px; align-items: flex-start; font-size: 15px; cursor: pointer; line-height: 1.4; }
           .rv-check input { width: 22px; height: 22px; flex-shrink: 0; margin: 0; cursor: pointer; }
           .rv-btn { width: 100%; padding: 16px; border-radius: 8px; font-size: 16px; font-weight: 700; cursor: pointer; }
           .rv-primary { background: #6dd0f5; color: #0f172a; border: none; }
           .rv-primary:disabled { opacity: 0.5; cursor: not-allowed; }
           .rv-secondary { background: #fff; color: #0f172a; border: 1px solid #cbd5e1; }
-
+          .rv-next { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 16px; padding: 16px 18px; background: #eef2f9; border-radius: 16px; font-size: 17px; font-weight: 800; line-height: 1.25; text-align: center; }
+          .rv-next svg { flex-shrink: 0; color: #0557f0; }
           @media (max-width: 900px) {
             .rv-page { grid-template-columns: 1fr; }
             .rv-left { padding: 20px 16px 8px; }
             .rv-right { padding: 20px 20px 0; }
             .rv-title { font-size: 26px; margin-top: 8px; }
             .rv-actions { position: sticky; bottom: 0; padding: 16px 0 calc(16px + env(safe-area-inset-bottom, 0px)); box-shadow: 0 -8px 16px -12px rgba(0,0,0,0.15); }
+            .rv-next { margin-top: 14px; padding: 14px 16px; font-size: 16px; }
           }
+          @media (max-width: 360px) {
+            .rv-next { font-size: 14.5px; padding: 12px; gap: 8px; }
+            .rv-next svg { width: 22px; height: 22px; }
+}
         `}</style>
 
         {/* Left: product preview + magnifier */}
@@ -79,6 +92,11 @@
               <h3>Perfecting your designs</h3>
               <p>Our design team will review your design to ensure optimal results. We'll send you the updated version via email.</p>
             </div>
+          </div>
+
+          <div className="rv-next">
+            <CartIcon />
+            <span>Add Quantity &amp; Sizes on Next Page</span>
           </div>
 
           <div className="rv-actions">

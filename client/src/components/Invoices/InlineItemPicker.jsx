@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import RefineSearchModal from '../Inventory/RefineSearchModal';
-import ApparelPicker from './ApparelPicker';
+import VehicleWrapPicker from './VehicleWrapPicker';
+import SprinterConversionPicker from './SprinterConversionPicker';
+// import ApparelPicker from './ApparelPicker';
 
 const cleanVehiclePrice = (raw) => {
   const v = parseFloat(String(raw || '').replace(/[^0-9.]/g, ''));
@@ -23,7 +25,7 @@ const vehicleFromCartItem = (item) => ({
 
 const pkgPrice = (pkg) => parseFloat(pkg?.price) > 0 ? pkg.price : (pkg?.org_price || 0);
 
-const InlineItemPicker = ({ cartItems, onChange, adPackages, listingPackages, membershipPackages, renewalPackages = [] }) => {
+const InlineItemPicker = ({ cartItems, onChange, adPackages, listingPackages, membershipPackages, renewalPackages = [], apparelSlot = null }) => {
   const [pickCollapsed, setPickCollapsed] = useState(true);
   const [subCollapsed, setSubCollapsed] = useState({ listings: false, ads: false, renewals: false, vehicles: false });
   const [isRefineModalOpen, setIsRefineModalOpen] = useState(false);
@@ -56,9 +58,11 @@ const InlineItemPicker = ({ cartItems, onChange, adPackages, listingPackages, me
   // in the cart wins, so the agent is never offered a combination that the
   // invoice cannot represent (a vehicle invoice is saved as type 7 and can
   // never carry a listing / membership / ads / renewal line).
-const hasApparel = cartItems.some(i => i.type === 'W');
-const vehiclesLocked = Boolean(activePackageType) || hasApparel;
-const packagesLocked = cartItems.some(i => i.type === 'V') || hasApparel;
+  const hasApparel = cartItems.some(i => i.type === 'W');
+  const hasWrap = cartItems.some(i => i.type === 'B');
+  const hasSprinter = cartItems.some(i => i.type === 'S');
+  const vehiclesLocked = Boolean(activePackageType) || hasApparel || hasWrap || hasSprinter;
+  const packagesLocked = cartItems.some(i => i.type === 'V') || hasApparel || hasWrap || hasSprinter;
 
   const toggleSubPanel = (key) => setSubCollapsed(prev => ({ ...prev, [key]: !prev[key] }));
 
@@ -262,7 +266,7 @@ const packagesLocked = cartItems.some(i => i.type === 'V') || hasApparel;
                   </div>
                 )}
 
-              <p className="sub-label" style={{ margin: '15px 0 10px 0' }}>Memberships</p>
+                <p className="sub-label" style={{ margin: '15px 0 10px 0' }}>Memberships</p>
                 {membershipPackages.length === 0 ? (
                   <div style={{ fontSize: '13px', color: '#9ca3af', padding: '8px 0' }}>No membership packages configured yet.</div>
                 ) : (
@@ -337,13 +341,19 @@ const packagesLocked = cartItems.some(i => i.type === 'V') || hasApparel;
               </div>
             </div>
 
-            <ApparelPicker
+            {apparelSlot && <div style={{ margin: '0 14px 14px 14px' }}>{apparelSlot}</div>}
+
+            <SprinterConversionPicker
               cartItems={cartItems}
               onChange={onChange}
-              locked={Boolean(activePackageType) || cartItems.some(i => i.type === 'V') || cartItems.some(i => i.type === 'W')}
-              lockReason={cartItems.some(i => i.type === 'V')
-                          ? "Apparel can't be combined with a vehicle. Remove the vehicle first."
-                          : "Apparel can't be combined with a package. Remove the package first."}
+              locked={cartItems.some(i => ['L', 'M', 'A', 'R', 'V', 'B'].includes(i.type))}
+            />
+
+            <VehicleWrapPicker
+              cartItems={cartItems}
+              onChange={onChange}
+              locked={cartItems.some(i => i.type !== 'B')}
+              lockReason="Vehicle wraps can't be combined with other items. Remove the other items first."
             />
 
             {/* Renewals — only shown while a renewal is the active package type */}

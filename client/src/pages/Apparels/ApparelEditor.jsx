@@ -21,6 +21,10 @@ const CloseIcon = makeIcon(<><path d="M18 6L6 18"/><path d="M6 6l12 12"/></>);
 const QrCodeIcon = makeIcon(<><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h7v7h-7z"/></>);
 const FileTextIcon = makeIcon(<><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/></>);
 const RotateIcon = makeIcon(<><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></>);
+const CartIcon = makeIcon(<><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></>);
+const ArrowRightIcon = makeIcon(<><path d="M5 12h14"/><path d="M12 5l7 7-7 7"/></>);
+const CheckIcon = makeIcon(<path d="M20 6L9 17l-5-5"/>);
+const GridIcon = makeIcon(<><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></>);
 
 const MAX_LOGO_MB = 25;   
 const MAX_UPLOAD_MB = 8
@@ -263,6 +267,64 @@ export const InteractableLogo = ({ logoSrc, parentRef, scale, onRemove, onChange
   );
 };
 
+const UPLOAD_MODAL_CSS = 
+  `
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');          
+.um-overlay { position: fixed; inset: 0; background: rgba(15,23,42,0.65); z-index: 9999; display: flex; align-items: center; justify-content: center; padding: 16px; backdrop-filter: blur(4px); overflow-y: auto; }
+.um-card { background: #fff; border-radius: 24px; width: 100%; max-width: 460px; max-height: 100%; overflow-y: auto; box-shadow: 0 20px 40px -8px rgba(0,0,0,0.25); font-family: 'Inter', sans-serif; }
+.um-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 22px 24px; border-bottom: 1px solid #e2e8f0; }
+.um-title { margin: 0; font-size: 22px; font-weight: 800; color: #0f172a; letter-spacing: -0.3px; }
+.um-close { flex-shrink: 0; width: 40px; height: 40px; border: none; border-radius: 50%; background: #f1f5f9; color: #475569; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.um-body { padding: 24px; display: flex; flex-direction: column; align-items: stretch; gap: 14px; border-radius: 0; transition: background .2s; }
+.um-body.dragging { background: #f0f9ff; outline: 2px dashed #38bdf8; outline-offset: -10px; }
+.um-primary { width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; background: #0557f0; color: #fff; border: none; border-radius: 16px; padding: 18px 16px; cursor: pointer; transition: filter .15s, transform .15s; -webkit-tap-highlight-color: transparent; }
+.um-primary:hover:not(:disabled) { filter: brightness(1.08); }
+.um-primary:active:not(:disabled) { transform: scale(0.98); }
+.um-primary:disabled { opacity: .75; cursor: wait; }
+.um-primary-row { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 800; }
+.um-sub { font-size: 13px; font-weight: 500; color: rgba(255,255,255,0.75); }
+.um-secondary { width: 100%; display: flex; align-items: center; justify-content: center; gap: 12px; background: #fff; color: #0f172a; border: 1.5px solid #c7cde0; border-radius: 16px; padding: 16px; font-size: 17px; font-weight: 800; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.um-secondary:hover:not(:disabled) { background: #f8fafc; }
+.um-secondary:disabled { opacity: .6; cursor: not-allowed; }
+.um-or { display: flex; align-items: center; gap: 14px; margin-top: 4px; color: #64748b; font-size: 16px; font-weight: 600; }
+.um-or::before, .um-or::after { content: ''; flex: 1; height: 1px; background: #e2e8f0; }
+.um-drop { margin: 0; text-align: center; color: #94a3b8; font-size: 18px; font-weight: 700; }
+.um-note { display: flex; align-items: center; gap: 12px; margin: 0 20px 20px; padding: 16px 18px; background: #eef3ff; border-radius: 16px; font-size: 14.5px; font-weight: 800; color: #0f172a; line-height: 1.3; }
+.um-check { flex-shrink: 0; width: 28px; height: 28px; border-radius: 50%; background: #0557f0; color: #fff; display: flex; align-items: center; justify-content: center; }
+.um-card, .um-card * { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; }
+.um-card { -webkit-font-smoothing: antialiased; }
+
+.um-title { font-size: 19px; font-weight: 700; letter-spacing: -0.01em; }
+.um-primary-row { font-size: 16px; font-weight: 600; }
+.um-sub { font-size: 12.5px; font-weight: 400; }
+.um-secondary { font-size: 15px; font-weight: 600; }
+.um-or { font-size: 13px; font-weight: 500; }
+.um-drop { font-size: 14px; font-weight: 500; color: #64748b; }
+.um-note { font-size: 13px; font-weight: 500; line-height: 1.45; }
+
+@media (max-width: 480px) {
+  .um-title { font-size: 17px; }
+  .um-primary-row { font-size: 15px; }
+  .um-secondary { font-size: 14px; }
+}
+  
+@media (max-width: 480px) {
+  .um-overlay { padding: 12px; align-items: center; }
+  .um-card { border-radius: 20px; }
+  .um-head { padding: 16px 18px; }
+  .um-title { font-size: 19px; }
+  .um-close { width: 36px; height: 36px; }
+  .um-body { padding: 18px; gap: 12px; }
+  .um-primary { padding: 16px 12px; border-radius: 14px; }
+  .um-primary-row { font-size: 18px; }
+  .um-secondary { padding: 14px; font-size: 16px; border-radius: 14px; }
+  .um-drop { font-size: 16px; }
+  .um-note { margin: 0 14px 14px; padding: 13px 14px; font-size: 13.5px; }
+}
+@media (hover: none) { .um-drop, .um-or { display: none; } } /* no drag & drop on touch devices */
+@media (max-height: 560px) { .um-overlay { align-items: flex-start; } }
+  `;
+
 // ── UPLOAD MODAL COMPONENT ───────────────────────────────────────────────────
 export const UploadModal = ({ isOpen, onClose, onUpload, uploading, status }) => {
   const [isDragging, setIsDragging] = useState(false);
@@ -273,52 +335,65 @@ export const UploadModal = ({ isOpen, onClose, onUpload, uploading, status }) =>
   const handleDrop = (e) => {
     e.preventDefault();
     setIsDragging(false);
-    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      onUpload(e.dataTransfer.files[0]);
-    }
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) onUpload(e.dataTransfer.files[0]);
   };
 
   const handleFileSelect = (e) => {
-    if (e.target.files && e.target.files[0]) {
-      onUpload(e.target.files[0]);
-    }
+    const f = e.target.files && e.target.files[0];
+    if (f) onUpload(f);
+    e.target.value = ''; // lets the same file be picked again
   };
 
   return (
-    <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(15, 23, 42, 0.65)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px', backdropFilter: 'blur(4px)' }} onClick={onClose}>
-      <div style={{ backgroundColor: '#fff', borderRadius: '16px', width: '100%', maxWidth: '800px', display: 'flex', flexDirection: 'column', overflow: 'hidden', boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)' }} onClick={e => e.stopPropagation()}>
-        
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '20px 24px', borderBottom: '1px solid #e2e8f0' }}>
-          <h2 style={{ margin: 0, fontSize: '20px', fontWeight: 800, color: '#0f172a' }}>Upload your design</h2>
-          <button onClick={onClose} style={{ background: '#f1f5f9', border: 'none', borderRadius: '50%', width: 36, height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: '#475569' }}>
+
+    <>
+    <style>{UPLOAD_MODAL_CSS}</style>
+    <div className="um-overlay" onClick={onClose}>
+      <div className="um-card" onClick={(e) => e.stopPropagation()}>
+        <div className="um-head">
+          <h2 className="um-title">Upload Your Design</h2>
+          <button className="um-close" onClick={onClose} aria-label="Close">
             <CloseIcon size={20} />
           </button>
         </div>
 
-        <div className="lum-body">
-          <div className={`lum-dropzone ${isDragging ? 'dragging' : ''}`} onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }} onDragLeave={() => setIsDragging(false)} onDrop={handleDrop}>
-            <input type="file" ref={fileRef} onChange={handleFileSelect} accept="image/png,image/jpeg,image/webp,image/svg+xml" style={{ display: 'none' }} />
-            
-            <button onClick={() => fileRef.current?.click()} disabled={uploading} className="lum-btn-primary">
-              <UploadCloudIcon size={20} /> {uploading ? (status || 'Uploading...') : 'Upload from this device'}            
-            </button>
-            <button onClick={() => alert('Mobile scan coming soon!')} disabled={uploading} className="lum-btn-secondary">
-              <QrCodeIcon size={20} /> Upload from phone
-            </button>
-            <span style={{ fontSize: '14px', color: '#64748b', marginTop: '12px' }}>or drag and drop here</span>
-          </div>
+        <div
+          className={`um-body ${isDragging ? 'dragging' : ''}`}
+          onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
+          onDragLeave={() => setIsDragging(false)}
+          onDrop={handleDrop}
+        >
+          <input
+            type="file"
+            ref={fileRef}
+            onChange={handleFileSelect}
+            accept="image/png,image/jpeg,image/webp,image/svg+xml"
+            style={{ display: 'none' }}
+          />
 
-          <div className="lum-info">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontWeight: 700, fontSize: '14px', color: '#0f172a', paddingBottom: '16px', borderBottom: '1px solid #e2e8f0' }}>
-              <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}><FileTextIcon size={18} /> Specs and templates</span>
-            </div>
-            <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '14px', color: '#64748b', textAlign: 'center', padding: '32px 20px' }}>
-              We recommend high-resolution PNG files with transparent backgrounds for the best printing results.
-            </div>
-          </div>
+          <button className="um-primary" onClick={() => fileRef.current?.click()} disabled={uploading}>
+            <span className="um-primary-row">
+              <UploadCloudIcon size={24} />
+              {uploading ? (status || 'Uploading...') : 'Upload File'}
+            </span>
+            <span className="um-sub">PNG, JPG, WebP (Max {MAX_LOGO_MB}MB)</span>
+          </button>
+
+          <button className="um-secondary" onClick={() => alert('Mobile scan coming soon!')} disabled={uploading}>
+            <GridIcon size={22} /> Choose from Phone
+          </button>
+
+          <div className="um-or">or</div>
+          <p className="um-drop">Drag &amp; Drop Here</p>
+        </div>
+
+        <div className="um-note">
+          <span className="um-check"><CheckIcon size={16} strokeWidth={3} /></span>
+          Add Quantity &amp; Sizes After Finalizing Design
         </div>
       </div>
     </div>
+    </>
   );
 };
 
@@ -506,22 +581,40 @@ const handleUploadFile = async (file) => {
         .tool-btn:hover, .tool-btn.active { color: #38bdf8; }
         .tool-label { font-size: 10px; font-weight: 700; margin-top: 6px; }
 
-        .lum-body { display: grid; grid-template-columns: 1fr 1fr; min-height: 420px; }
-        .lum-dropzone { padding: 40px 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; border-right: 1px dashed #cbd5e1; background: #fff; transition: background 0.2s; }
-        .lum-dropzone.dragging { background: #f0f9ff; border: 2px dashed #38bdf8; }
-        .lum-info { padding: 40px; display: flex; flex-direction: column; background: #f8fafc; }
-        .lum-btn-primary { width: 100%; max-width: 280px; display: flex; align-items: center; justify-content: center; gap: 8px; background: #7dd3fc; color: #0c4a6e; border: none; border-radius: 8px; padding: 14px 16px; font-size: 15px; font-weight: 700; cursor: pointer; transition: background 0.2s; }
-        .lum-btn-primary:hover:not(:disabled) { background: #38bdf8; }
-        .lum-btn-primary:disabled { opacity: 0.7; cursor: wait; }
-        .lum-btn-secondary { width: 100%; max-width: 280px; display: flex; align-items: center; justify-content: center; gap: 8px; background: #fff; color: #0f172a; border: 1px solid #cbd5e1; border-radius: 8px; padding: 14px 16px; font-size: 15px; font-weight: 700; cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,0.05); }
+
+
+        /* bottom dock: zoom + CTA */
+.editor-dock { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 0 16px 16px; pointer-events: none; z-index: 50; }
+.editor-dock > * { pointer-events: auto; }
+.zoom-pill { display: flex; align-items: center; gap: 4px; background: #fff; border-radius: 12px; padding: 4px 8px; box-shadow: 0 4px 16px rgba(0,0,0,0.12); }
+.cta-btn { width: 100%; max-width: 460px; min-height: 52px; display: flex; align-items: center; justify-content: center; gap: 10px; background: linear-gradient(135deg, #2563eb, #0ea5e9); color: #fff; border: none; border-radius: 14px; padding: 12px 18px; font-size: 15px; font-weight: 800; cursor: pointer; box-shadow: 0 8px 20px rgba(37,99,235,0.35); transition: transform .15s, box-shadow .15s, filter .15s; -webkit-tap-highlight-color: transparent; }
+.cta-btn:hover { filter: brightness(1.06); box-shadow: 0 10px 24px rgba(37,99,235,0.45); }
+.cta-btn:active { transform: scale(0.98); }
+.cta-btn.pending { background: #fff; color: #0f172a; border: 1.5px dashed #94a3b8; box-shadow: 0 4px 16px rgba(0,0,0,0.08); }
+.cta-btn:disabled { opacity: .7; cursor: wait; }
+.cta-short { display: none; }
+
+@media (max-width: 768px) {
+  .editor-dock { padding: 0 12px 12px; gap: 8px; }
+  .cta-btn { min-height: 50px; font-size: 14.5px; border-radius: 12px; }
+  /* keep the bottom tab bar clear of iPhone home indicator */
+  .editor-sidebar { height: calc(70px + env(safe-area-inset-bottom, 0px)); padding-bottom: env(safe-area-inset-bottom, 0px); }
+}
+@media (max-width: 380px) {
+  .cta-long { display: none; }
+  .cta-short { display: inline; }
+  .cta-btn { font-size: 14px; padding: 10px 12px; }
+}
+@media (min-width: 769px) {
+  .editor-dock { padding-bottom: 24px; }
+  .cta-btn { max-width: 420px; }
+}
 
         @media (max-width: 768px) {
           .editor-container { flex-direction: column-reverse; }
           .editor-sidebar { width: 100%; height: 70px; border-right: none; border-top: 1px solid #e2e8f0; flex-direction: row; justify-content: space-around; padding: 0 10px; }
           .editor-main { padding: 20px; }
-          .lum-body { grid-template-columns: 1fr; grid-template-rows: auto auto; min-height: auto; }
-          .lum-dropzone { border-right: none; border-bottom: 1px solid #e2e8f0; padding: 40px 20px; }
-          .lum-info { padding: 24px 20px; }
+         
         }
       `}</style>
 
@@ -619,13 +712,39 @@ const handleUploadFile = async (file) => {
             </div>
 
             {/* Zoom controls */}
-            <div style={{ position: 'absolute', left: '50%', bottom: 16, transform: 'translateX(-50%)', display: 'flex', alignItems: 'center', gap: 4, background: '#fff', borderRadius: 12, padding: '4px 8px', boxShadow: '0 4px 16px rgba(0,0,0,0.12)', zIndex: 50 }}>
+            {/* <div style={{ position: 'absolute', left: '50%', bottom: 16, transform: 'translateX(-50%)', display: 'flex', alignItems: 'center', gap: 4, background: '#fff', borderRadius: 12, padding: '4px 8px', boxShadow: '0 4px 16px rgba(0,0,0,0.12)', zIndex: 50 }}>
               <button style={zoomBtn} onClick={() => setZoom(Math.max(minZoom, z / 1.25))}>−</button>
               <button style={{ ...zoomBtn, width: 60, fontSize: 13 }} onClick={() => setZoom(1)} title="Reset zoom">{Math.round(z * 100)}%</button>
               <button style={zoomBtn} onClick={() => setZoom(Math.min(MAX_ZOOM, z * 1.25))}>+</button>
+            </div> */}
+                    </div>{/* end stageRef */}
+
+          {/* Bottom dock: zoom + CTA */}
+          <div className="editor-dock">
+            <div className="zoom-pill">
+              <button style={zoomBtn} onClick={() => setZoom(Math.max(minZoom, z / 1.25))} aria-label="Zoom out">−</button>
+              <button style={{ ...zoomBtn, width: 60, fontSize: 13 }} onClick={() => setZoom(1)} title="Reset zoom">{Math.round(z * 100)}%</button>
+              <button style={zoomBtn} onClick={() => setZoom(Math.min(MAX_ZOOM, z * 1.25))} aria-label="Zoom in">+</button>
             </div>
+
+            <button
+              className={`cta-btn ${!design ? 'pending' : ''}`}
+              disabled={uploading}
+              onClick={() => (logo ? handleNext() : setIsModalOpen(true))}
+            >
+              {logo ? <CartIcon size={20} /> : <UploadCloudIcon size={20} />}
+              {logo ? (
+                <>
+                  <span className="cta-long">Add Sizes &amp; Qty After Design Review</span>
+                  <span className="cta-short">Add Sizes &amp; Qty</span>
+                  <ArrowRightIcon size={18} />
+                </>
+              ) : (
+                <span>Upload a design to continue</span>
+              )}
+            </button>
           </div>
-        </div>
+        </div>{/* end editor-main */}
       </div>
 
       <UploadModal 

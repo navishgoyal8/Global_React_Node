@@ -53,6 +53,14 @@ const CartPage = () => {
   });
 
   const [embPreview, setEmbPreview] = useState(null);
+  const [targetInvoiceId] = useState(() => {
+    try {
+      return sessionStorage.getItem('crm_apparel_target_invoice');
+    }
+    catch {
+      return null;
+    }
+  });
 
   // Read extraCharge from sessionStorage (set when coming from CRM payment link)
   const [extraCharge, setExtraCharge] = useState(() => {
@@ -105,7 +113,7 @@ const CartPage = () => {
     });
   };
 
-    const handleEditEmbroidered = (item) => {
+  const handleEditEmbroidered = (item) => {
     const emb = item.embroidery;
     const fee = Number(emb.fee) || 0;
     const { embroidery, cartItemId, qty, ...rest } = item;
@@ -211,32 +219,62 @@ const CartPage = () => {
         }
 
         const normalizedItems = parsedItems.map(item => {
-          // Fallback parsing just in case attributes were saved as strings
-          const legacy = parseLegacySpecs(item.covers || item.description || item.specs);
 
-          return {
-            id: item.id,
-            cartItemId: item.id,
-            name: item.name || 'Unknown Item',
+          if (item.type === 'W') {
+            const pieces = cleanQty(item.totalPieces || item.quantity || item.qty);
+            const unit = cleanPrice(item.price);
+            const lineTotal = Math.round(unit * pieces * 100) / 100;
+            return {
+              id: item.id,
+              cartItemId: item.cartItemId || item.id,
+              name: item.name || 'Custom Apparel',
+              price: lineTotal,          // the storefront cart stores the whole line with qty 1
+              originalPrice: lineTotal,
+              qty: 1,
+              type: 'W',
+              image: item.img || '',
+              isCustomApparel: true,
+              totalPieces: pieces,
+              apparel: {
+                productId: item.itemId ?? item.productId,
+                color: item.color || '',
+                sizes: item.sizes || {},
+                decoration: item.decoration || '',
+                placement: (item.placements || []).join(' + '),
+                logoUrl: item.logoUrl || '',
+                notes: item.notes || '',
+                bgImage: item.img || '',
+                unitPrice: unit,
+              },
+            }
+          }
 
-            // ✅ SANITIZED MATH VALUES: No more NaN crashes!
-            price: cleanPrice(item.price),
-            originalPrice: cleanPrice(item.originalPrice || item.price),
-            qty: cleanQty(item.quantity || item.qty),
+            // Fallback parsing just in case attributes were saved as strings
+            const legacy = parseLegacySpecs(item.covers || item.description || item.specs);
 
-            type: item.type || 'P',
-            image: item.img || item.image || '',
+            return {
+              id: item.id,
+              cartItemId: item.id,
+              name: item.name || 'Unknown Item',
 
-            // ✅ ROBUST ATTRIBUTES: Checks new format, old format, and legacy strings
-            leatherColor: item.leatherColor || item.selectedColor || legacy.color || '',
-            stitchColor: item.stitchColor || item.selectedStitching || legacy.color || '',
-            pattern: item.pattern || item.selectedPattern || legacy.pattern || '',
+              // ✅ SANITIZED MATH VALUES: No more NaN crashes!
+              price: cleanPrice(item.price),
+              originalPrice: cleanPrice(item.originalPrice || item.price),
+              qty: cleanQty(item.quantity || item.qty),
 
-            covers: item.covers || '-',
-            description: item.description || '',
-            location: item.location || '-',
-          };
-        });
+              type: item.type || 'P',
+              image: item.img || item.image || '',
+
+              // ✅ ROBUST ATTRIBUTES: Checks new format, old format, and legacy strings
+              leatherColor: item.leatherColor || item.selectedColor || legacy.color || '',
+              stitchColor: item.stitchColor || item.selectedStitching || legacy.color || '',
+              pattern: item.pattern || item.selectedPattern || legacy.pattern || '',
+
+              covers: item.covers || '-',
+              description: item.description || '',
+              location: item.location || '-',
+            };
+          });
 
         if (normalizedItems.length > 0) setCart(normalizedItems);
 
@@ -321,6 +359,64 @@ const CartPage = () => {
   const handleRemoveItem = (cartItemId) => {
     setCart(prevCart => prevCart.filter(item => item.cartItemId !== cartItemId && item.id !== cartItemId));
   };
+
+  const apparelItems = cart.filter((i) => i.isCustomApparel);
+
+  const toCrmApparelLine = (it) => {
+
+    const a = it.apparel || {};
+    const pieces = Object.values(a.sizes || {}).reduce((s, q) => s + (Number(q) || 0), 0) || Number(it.totalPieces) || 0;
+    const lineTotal = Number(it.price) || 0;
+    const productId = a.productId ?? it.id;
+
+    return {
+      id: `apparel-${it.cartItemId}`,
+      cartItemId: it.cartItemId,
+      type: 'W',
+      itemId: productId,
+      name: it.name || 'Custom Apparel',
+      img: a.bgImage || it.image || '',
+      price: pieces ? lineTotal / pieces : 0,          // whole line; quantity stays 1 (same as the storefront cart)
+      quantity: pieces,
+      totalPieces: pieces,
+      color: a.color || '',
+      sizes: a.sizes || {},
+      decoration: a.decoration || '',
+      placements: a.placement ? String(a.placement).split(' + ') : [],
+      logoUrl: a.logoUrl || '',
+      notes: a.notes || '',
+      source: 'frontend',
+    };
+  }
+
+  const handleAddToInvoice = () => {
+
+    if (apparelItems.length === 0) {
+      alert('No custom apparel in the cart to add');
+      return;
+    }
+
+    const lines = apparelItems.map(toCrmApparelLine);
+    const bad = lines.find(l => !l.itemId || l.quantity <= 0);
+
+    if (bad) {
+      alert(`"${bad.name}" has no product or no sizes selected. Use "Edit quantity and size" first.`);
+    }
+
+    const remaining = cart.filter((i) => !i.isCustomApparel);
+
+    try {
+      sessionStorage.setItem('crm_pending_apparel', JSON.stringify(lines));
+      localStorage.setItem('seatcover_cart', JSON.stringify(remaining));
+    }
+    catch (e) {
+      console.error(e);
+      alert('Could not hand the items to the invoice. Please try again.');
+      return;
+    }
+
+    navigate(`/sales/crm/create-invoice/${targetInvoiceId}`);
+  }
 
   // --- HYBRID CART CALCULATIONS ---
 
@@ -470,7 +566,7 @@ const CartPage = () => {
                     {/* Checkbox */}
                     <input type="checkbox" className="item-checkbox" defaultChecked />
 
-                                        {item.embroidery ? (() => {
+                    {item.embroidery ? (() => {
                       const emb = item.embroidery;
                       const pls = emb.placements || [];
                       const first = pls[0];
@@ -656,7 +752,7 @@ const CartPage = () => {
                                 {item.name}
                               </div>
                               <div className="item-category">
-                               Premium Seat Cover {(item.selectedPattern || item.pattern) ? `· ${item.selectedPattern || item.pattern}` : ''}
+                                Premium Seat Cover {(item.selectedPattern || item.pattern) ? `· ${item.selectedPattern || item.pattern}` : ''}
                               </div>
 
                               {(() => {
@@ -941,14 +1037,36 @@ const CartPage = () => {
                 <span className="total-amount">${orderTotal.toFixed(2)}</span>
               </div>
 
-              <button className="btn-proceed" onClick={() => navigate('/sales/crm/checkout', {
-                state: {
-                  crmDiscount: crmDiscount,
-                  scheduledDiscount: !isOfferExpired ? scheduledDiscount : null,
-                }
-              })}>
-                Proceed to Checkout <ArrowRightIcon />
-              </button>
+              {
+                targetInvoiceId ? (
+                  <>
+                    <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1e40af', borderRadius: 8, padding: '8px 12px', fontSize: 13, fontWeight: 600, marginBottom: 10 }}>
+                      📋 Adding to CRM invoice
+                    </div>
+                    <button className="btn-proceed" onClick={handleAddToInvoice} disabled={apparelItems.length === 0}>
+                      Add {apparelItems.length} apparel item{apparelItems.length === 1 ? '' : 's'} to Invoice <ArrowRightIcon />
+                    </button>
+                    <button
+                      className="continue-link"
+                      style={{ marginTop: 10, width: '100%', justifyContent: 'center' }}
+                      onClick={() => navigate(`/sales/crm/create-invoice/${targetInvoiceId}`)}
+                    >
+                      ← Back to invoice without adding
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button className="btn-proceed" onClick={() => navigate('/sales/crm/checkout', {
+                      state: {
+                        crmDiscount: crmDiscount,
+                        scheduledDiscount: !isOfferExpired ? scheduledDiscount : null,
+                      }
+                    })}>
+                      Proceed to Checkout <ArrowRightIcon />
+                    </button>
+                  </>
+                )
+              }
 
               <p className="secure-note"><LockIcon size={13} /> Secured with SSL encryption</p>
             </div>
@@ -970,9 +1088,9 @@ const CartPage = () => {
       />
 
 
-      <EmbroideryPreviewModal 
-        key={embPreview ? embPreview.cartItemId : 'none'} 
-        item={embPreview} onClose={() => setEmbPreview(null)} 
+      <EmbroideryPreviewModal
+        key={embPreview ? embPreview.cartItemId : 'none'}
+        item={embPreview} onClose={() => setEmbPreview(null)}
       />
 
     </div>

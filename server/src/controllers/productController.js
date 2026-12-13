@@ -30,7 +30,10 @@ exports.getAllProducts = async (req, res) => {
         ppa.w AS pa_w,
         ppa.h AS pa_h,
         ppa.extra_fee AS pa_extra_fee,
-        ppa.image AS pa_image
+        ppa.image AS pa_image,
+        ppa.text_boxes AS pa_text_boxes,
+        ppa.max_width_in AS pa_max_width_in,
+        ppa.max_height_in AS pa_max_height_in
       FROM products p
       LEFT JOIN stitching_pattern sp ON p.stitching_pattern = sp.id
       LEFT JOIN stitching_color sc ON p.stitching_color = sc.id
@@ -59,6 +62,7 @@ exports.getAllProducts = async (req, res) => {
           fitment_year_start, fitment_year_end, fitment_builder_name,
           fitment_make_name, fitment_model_name,
           pa_id, pa_label, pa_view, pa_x, pa_y, pa_w, pa_h, pa_extra_fee, pa_image,
+          pa_text_boxes, pa_max_width_in, pa_max_height_in,
           ...productFields
         } = row;
         
@@ -94,7 +98,10 @@ exports.getAllProducts = async (req, res) => {
           w: row.pa_w,
           h: row.pa_h,
           extra_fee: row.pa_extra_fee,
-          image: row.pa_image
+          image: row.pa_image,
+          text_boxes: row.pa_text_boxes,
+          max_width_in: row.pa_max_width_in,
+          max_height_in: row.pa_max_height_in
         });
       }
     }
@@ -136,9 +143,11 @@ exports.getAllProducts = async (req, res) => {
     )];
 
     const optsByStyle = {};
+    const extrasByStyle = {};
+
     if (names.length) {
       const [optRows] = await connection.query(
-        `SELECT display_name, leather_colors, stitch_colors, patterns
+        `SELECT display_name, leather_colors, stitch_colors, patterns, storefront_extras
          FROM product_style_options WHERE TRIM(display_name) IN (?)`, [names]);
 
       const parse = (j) => {
@@ -151,11 +160,21 @@ exports.getAllProducts = async (req, res) => {
           stitch:   parse(o.stitch_colors),                        // [{name, hex}]
           patterns: parse(o.patterns).map(x => x.name).filter(Boolean), // ["Diamond", ...]
         };
+
+      try {
+        const ex = o.storefront_extras ? JSON.parse(o.storefront_extras) : {};
+        extrasByStyle[String(o.display_name).trim().toLowerCase()] =
+        ex && typeof ex === 'object' && !Array.isArray(ex) ? ex : {};
+      } 
+      catch { 
+        console.warn("Failed to parse storefront_extras for style:",o.display_name);
       }
+    }
     }
     for (const product of productsMap.values()) {
       const key = String(product.display_name || '').trim().toLowerCase();
       product.store_options = optsByStyle[key] || empty;
+      product.style_extras = extrasByStyle[key] || {};
     }
 
     res.json({ 
