@@ -4,6 +4,40 @@ const twilio = require('twilio');
 const client = twilio(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_AUTH_TOKEN);
 const MY_TWILIO_NUMBER = '+13239907701';
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
+const bcrypt = require('bcrypt');
+
+const makeLoginToken = (userId) => {
+  const iv = crypto.randomBytes(16);
+  const cipher = crypto.createCipheriv('aes-256-cbc', Buffer.from(process.env.LOGIN_TOKEN_SECRET), iv);
+  const enc = cipher.update(`${userId}|${Date.now()}`, 'utf8', 'hex') + cipher.final('hex');
+  return `${iv.toString('hex')}:${enc}`;
+};
+
+const loginUrlForContract = async (signToken) => {
+  const [[c]] = await db.query('SELECT * FROM vehicle_wrap_contracts WHERE sign_token = ?', [signToken]);
+  const email = String(c?.customer_email || '').trim();
+  if (!email) return null;
+
+  const [[user]] = await db.query(
+    'SELECT id, group_id, active FROM global_limo_user WHERE email = ? AND is_deleted = 0 LIMIT 1', [email]);
+  let userId = user?.id;
+  // never auto-login staff, vendor or inactive accounts
+  if (user && (user.group_id !== 4 || user.active !== 1)) return null;
+
+  if (!user) {
+    const [first, ...last] = String(c.customer_name || '').trim().split(/\s+/);
+    const hash = await bcrypt.hash(crypto.randomBytes(8).toString('hex'), 10);
+    const [u] = await db.query(
+      `INSERT INTO global_limo_user
+       (firstname, lastname, email, username, cellnumber, address, password, group_id, lang_id,
+        created_on, password_status, password_change_popup, active, is_verified, acceptance)
+       VALUES (?,?,?,?,?,?,?,4,1,NOW(),1,1,1,1,1)`,
+      [first || '', last.join(' '), email, email, c.customer_phone || '',
+      String(parseJson(c.contract_json).billingAddress || '').slice(0, 255), hash]);
+    userId = u.insertId;
+  }
+  return `${process.env.PHP_SITE_URL}/orders/all?token=${makeLoginToken(userId)}`;
+};
 
 const sendSms = async (to, body) => client.messages.create({ body, from: MY_TWILIO_NUMBER, to });
 const sendEmail = async (to, subject, body) => { console.log('[wrap] EMAIL ->', to, subject); };
@@ -46,19 +80,29 @@ const toClient = (r) => ({
 // POST /wrap-contracts
 exports.saveAndSend = async (req, res) => {
   try {
-    const { invoiceId, contractId, form, customer, sendMethod } = req.body || {};
-    const method = ['sms', 'email', 'both', 'manual'].includes(sendMethod) ? sendMethod : 'both';
+    const { invoiceId, contractId, form, customer, sendMethod, draft } = req.body || {};
+    const isDraft = draft === true;
+    const method = isDraft ? 'manual'
+      : ['sms', 'email', 'both', 'manual'].includes(sendMethod) ? sendMethod : 'both';
+    const newStatus = isDraft ? 'draft' : 'sent';
+    const sentAt = isDraft ? null : new Date();
     const wantSms = method === 'sms' || method === 'both';
     const wantEmail = method === 'email' || method === 'both';
     if (!invoiceId || !form || !Array.isArray(form.buses) || !form.buses.length) {
       return res.status(400).json({ success: false, message: 'invoiceId and at least one bus are required.' });
     }
+
+    
+
     const [inv] = await db.query('SELECT id FROM crm_invoices WHERE id = ?', [invoiceId]);
     if (!inv.length) return res.status(404).json({ success: false, message: 'Invoice not found.' });
 
     const name = (customer?.name || '').trim() || null;
     const email = (customer?.email || '').trim() || null;
     const phone = (customer?.phone || '').trim() || null;
+
+    if (!isDraft && !email) return res.status(400).json({ success: false, message: 'Customer email is required.' });
+
     if (wantSms && !phone) return res.status(400).json({ success: false, message: 'No phone number for this customer.' });
     if (wantEmail && !email) return res.status(400).json({ success: false, message: 'No email for this customer.' });
 
@@ -69,17 +113,18 @@ exports.saveAndSend = async (req, res) => {
       const [rows] = await db.query(`SELECT contract_status FROM vehicle_wrap_contracts WHERE id = ? AND crm_invoice_id = ? AND ${ACTIVE}`, [contractId, invoiceId]);
       if (!rows.length) return res.status(404).json({ success: false, message: 'Contract not found.' });
       if (rows[0].contract_status === 'signed') return res.status(409).json({ success: false, message: 'Already signed; it can no longer be edited.' });
+      if (isDraft && rows[0].contract_status !== 'draft') return res.status(409).json({ success: false, message: 'Already sent; use Generate & Send to update it.' });
       await db.query(
         `UPDATE vehicle_wrap_contracts SET contract_json=?, customer_name=?, customer_email=?, customer_phone=?,
-         contract_status='sent', sent_at=NOW(), viewed_at=NULL, modified_by=?, ip_address=? WHERE id=?`,
-        [json, name, email, phone, userId, ip, contractId]);
+         contract_status=?, sent_at=?, viewed_at=NULL, modified_by=?, ip_address=? WHERE id=?`,
+        [json, name, email, phone, newStatus, sentAt, userId, ip, contractId]);
       id = contractId;
     } else {
       const token = crypto.randomBytes(32).toString('hex');
       const [ins] = await db.query(
         `INSERT INTO vehicle_wrap_contracts (crm_invoice_id, customer_name, customer_email, customer_phone, contract_json,
-          contract_status, sign_token, sent_at, modified_by, ip_address) VALUES (?,?,?,?,?,'sent',?,NOW(),?,?)`,
-        [invoiceId, name, email, phone, json, token, userId, ip]);
+         contract_status, sign_token, sent_at, modified_by, ip_address) VALUES (?,?,?,?,?,?,?,?,?,?)`,
+        [invoiceId, name, email, phone, json, newStatus, token, sentAt, userId, ip]);
       id = ins.insertId;
     }
     const [fresh] = await db.query('SELECT * FROM vehicle_wrap_contracts WHERE id = ?', [id]);
@@ -127,7 +172,7 @@ exports.getByToken = async (req, res) => {
   try {
     const [rows] = await db.query(`SELECT * FROM vehicle_wrap_contracts WHERE sign_token = ? AND ${ACTIVE}`, [req.params.token]);
     const c = rows[0];
-    if (!c) return res.status(404).json({ success: false, message: 'Contract not found or no longer valid.' });
+    if (!c || c.contract_status === 'draft') return res.status(404).json({ success: false, message: 'Contract not found or no longer valid.' });
     if (c.contract_status === 'sent') {
       await db.query(`UPDATE vehicle_wrap_contracts SET contract_status='viewed', viewed_at=NOW() WHERE id=? AND contract_status='sent'`, [c.id]);
       c.contract_status = 'viewed';
@@ -170,21 +215,37 @@ exports.getByToken = async (req, res) => {
 // POST /wrap-contracts/public/:token/sign { signedName, signature, signedDate, paymentMethod, agree }
 exports.sign = async (req, res) => {
   try {
-    const { signedName, signature, signedDate, paymentMethod, agree } = req.body || {};
+    const { signedName, signature, signedDate, paymentMethod, agree, addresses } = req.body || {};
     if (!agree || !String(signedName || '').trim() || !signature) {
       return res.status(400).json({ success: false, message: 'Please accept the contract and sign.' });
     }
     if (!['card', 'zelle', 'check'].includes(paymentMethod)) {
       return res.status(400).json({ success: false, message: 'Please choose a payment method.' });
     }
+
+    const clean = {};
+    for (const k of ['billing', 'install', 'shipping']) {
+      const a = addresses?.[k] || {};
+      if (['line1', 'city', 'state', 'zip'].some((f) => !String(a[f] || '').trim())) {
+        return res.status(400).json({ success: false, message: `Please complete the ${k} address.` });
+      }
+      clean[k] = Object.fromEntries(['line1', 'line2', 'city', 'state', 'zip'].map((f) => [f, String(a[f] || '').trim().slice(0, 200)]));
+    }
+    const [rows] = await db.query(`SELECT contract_json FROM vehicle_wrap_contracts WHERE sign_token=? AND ${ACTIVE}`, [req.params.token]);
+    if (!rows.length) return res.status(404).json({ success: false, message: 'Contract not found.' });
+    const json = JSON.stringify({ ...parseJson(rows[0].contract_json), customerAddresses: clean });
+
     const ip = getIp(req);
     const ua = String(req.headers['user-agent'] || '').slice(0, 255);
     const [r] = await db.query(
-      `UPDATE vehicle_wrap_contracts SET contract_status='signed', signed_at=NOW(), signed_name=?, signature_image=?,
+      `UPDATE vehicle_wrap_contracts SET contract_status='signed', contract_json=?, signed_at=NOW(), signed_name=?, signature_image=?,
          signed_date=?, payment_method=?, signed_ip=?, signed_user_agent=?, ip_address=?
        WHERE sign_token=? AND contract_status IN ('sent','viewed') AND ${ACTIVE}`,
-      [String(signedName).trim(), signature, signedDate || null, paymentMethod, ip, ua, ip, req.params.token]);
+      [json, String(signedName).trim(), signature, signedDate || null, paymentMethod, ip, ua, ip, req.params.token]);
     if (!r.affectedRows) return res.status(409).json({ success: false, message: 'This contract is already signed or no longer valid.' });
-    res.json({ success: true });
+    let redirectUrl = null;
+    try { redirectUrl = await loginUrlForContract(req.params.token); }
+    catch (e) { console.error('[wrap] auto-login failed', e); }
+    res.json({ success: true, redirectUrl });
   } catch (err) { console.error(err); res.status(500).json({ success: false, message: 'Server error.' }); }
 };

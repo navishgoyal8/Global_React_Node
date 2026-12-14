@@ -111,10 +111,12 @@ const WrapContractCard = ({ wrapItems, customer, invoiceId: invoiceIdProp, ensur
     return m;
   }, [extras, buses, sendMethod, customer]);
 
-  const send = async () => {
-    setTouched(true);
-    if (missing.length > 0) return;
-    setBusy(true);
+  const submit = async (isDraft) => {
+   if (!isDraft) {
+     setTouched(true);
+     if (missing.length > 0) return;
+   }
+   setBusy(isDraft ? 'save' : 'send');
     try {
       let invoiceId = invoiceIdProp;
       if (!invoiceId) invoiceId = (await ensureInvoiceSaved?.())?.invoiceId;
@@ -133,7 +135,9 @@ const WrapContractCard = ({ wrapItems, customer, invoiceId: invoiceIdProp, ensur
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          invoiceId, contractId: data?.id || null, form, sendMethod,
+          invoiceId, contractId: data?.id || null, form,
+          sendMethod: isDraft ? 'manual' : sendMethod,
+          draft: isDraft,
           customer: { name: customer?.name, email: customer?.email, phone: customer?.phone },
         }),
       });
@@ -159,7 +163,7 @@ const WrapContractCard = ({ wrapItems, customer, invoiceId: invoiceIdProp, ensur
   const copyLink = async () => { await navigator.clipboard.writeText(data.link); alert('🔗 Link copied'); };
 
   const chip = (s) => {
-    const m = { sent: ['#fef3c7', '#b45309', 'Sent'], viewed: ['#dbeafe', '#1d4ed8', 'Viewed'], signed: ['#dcfce7', '#16a34a', 'Signed'] }[s] || ['#f3f4f6', '#374151', s];
+    const m = { draft: ['#f3f4f6', '#374151', 'Draft'], sent: ['#fef3c7', '#b45309', 'Sent'], viewed: ['#dbeafe', '#1d4ed8', 'Viewed'], signed: ['#dcfce7', '#16a34a', 'Signed'] }[s] || ['#f3f4f6', '#374151', s];
     return <span style={{ marginLeft: 8, padding: '1px 8px', borderRadius: 10, fontSize: 11, fontWeight: 700, background: m[0], color: m[1] }}>{m[2]}</span>;
   };
 
@@ -182,13 +186,13 @@ const WrapContractCard = ({ wrapItems, customer, invoiceId: invoiceIdProp, ensur
               {money(r2(data.form.buses.reduce((s, b) => s + (+b.wrapCost || 0) * (1 + (+data.form.taxRate || 0) / 100) + (+b.installCost || 0), 0)))} incl. tax
               {data.paymentMethod ? ` • Pay by ${data.paymentMethod}` : ''}
             </div>
-            {isStale && !isSigned && (
+            {isStale && !isSigned && data.status !== 'draft' && (
               <div style={{ fontSize: 12, color: '#b45309', fontWeight: 600, marginTop: 4 }}>
                 ⚠ Wrap details changed in Add Items after this was sent. Use Edit / Resend so the customer signs the current version.
               </div>
             )}
           </div>
-          <button type="button" className="btn-ghost" onClick={copyLink}>🔗 Copy link</button>
+          {data.status !== 'draft' && <button type="button" className="btn-ghost" onClick={copyLink}>🔗 Copy link</button>}
           {!isSigned && <button type="button" className="btn-ghost" onClick={openForm}>✏ Edit / Resend</button>}
           {!isSigned && <button type="button" className="btn-ghost" style={{ color: '#dc2626' }} onClick={remove}>✕</button>}
         </div>
@@ -279,8 +283,13 @@ const WrapContractCard = ({ wrapItems, customer, invoiceId: invoiceIdProp, ensur
               <option value="both">SMS + Email</option><option value="sms">SMS only</option>
               <option value="email">Email only</option><option value="manual">Don't send (copy link)</option>
             </select>
-            <button type="button" className="btn-primary" disabled={busy} onClick={send}>{busy ? 'Sending…' : 'Generate & Send Contract'}</button>
+            <button type="button" className="btn-primary" disabled={!!busy} onClick={() => submit(false)}>{busy === 'send' ? 'Sending…' : 'Generate & Send Contract'}</button>
             <button type="button" className="btn-ghost" onClick={() => setOpen(false)}>Cancel</button>
+            {(!data || data.status === 'draft') && (
+               <button type="button" className="btn-ghost" disabled={!!busy} onClick={() => submit(true)}>
+                {busy === 'save' ? 'Saving…' : '💾 Save'}
+               </button>
+           )}
           </div>
         </div>
       )}
