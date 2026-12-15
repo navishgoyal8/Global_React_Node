@@ -13,30 +13,26 @@ const makeLoginToken = (userId) => {
   return `${iv.toString('hex')}:${enc}`;
 };
 
-const loginUrlForContract = async (signToken) => {
-  const [[c]] = await db.query('SELECT * FROM vehicle_wrap_contracts WHERE sign_token = ?', [signToken]);
-  const email = String(c?.customer_email || '').trim();
-  if (!email) return null;
+const isEmail = (s) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
 
-  const [[user]] = await db.query(
+const findUser = async (email) => {
+  const [[u]] = await db.query(
     'SELECT id, group_id, active FROM global_limo_user WHERE email = ? AND is_deleted = 0 LIMIT 1', [email]);
-  let userId = user?.id;
-  // never auto-login staff, vendor or inactive accounts
-  if (user && (user.group_id !== 4 || user.active !== 1)) return null;
+  return u || null;
+};
 
-  if (!user) {
-    const [first, ...last] = String(c.customer_name || '').trim().split(/\s+/);
-    const hash = await bcrypt.hash(crypto.randomBytes(8).toString('hex'), 10);
-    const [u] = await db.query(
-      `INSERT INTO global_limo_user
-       (firstname, lastname, email, username, cellnumber, address, password, group_id, lang_id,
-        created_on, password_status, password_change_popup, active, is_verified, acceptance)
-       VALUES (?,?,?,?,?,?,?,4,1,NOW(),1,1,1,1,1)`,
-      [first || '', last.join(' '), email, email, c.customer_phone || '',
-      String(parseJson(c.contract_json).billingAddress || '').slice(0, 255), hash]);
-    userId = u.insertId;
-  }
-  return `${process.env.PHP_SITE_URL}/orders/all?token=${makeLoginToken(userId)}`;
+const loginUrl = (userId) => `${process.env.PHP_SITE_URL}/orders/all?token=${makeLoginToken(userId)}`;
+
+const createCustomer = async ({ name, email, phone, address, password }) => {
+  const [first, ...last] = String(name || '').trim().split(/\s+/);
+  const hash = await bcrypt.hash(password, 10);
+  const [u] = await db.query(
+    `INSERT INTO global_limo_user
+     (firstname, lastname, email, username, cellnumber, address, password, group_id, lang_id,
+      created_on, password_status, password_change_popup, active, is_verified, acceptance)
+     VALUES (?,?,?,?,?,?,?,4,1,NOW(),1,0,1,1,1)`,
+    [first || '', last.join(' '), email, email, phone || '', String(address || '').slice(0, 255), hash]);
+  return u.insertId;
 };
 
 const sendSms = async (to, body) => client.messages.create({ body, from: MY_TWILIO_NUMBER, to });
@@ -207,45 +203,93 @@ exports.getByToken = async (req, res) => {
         signedName: c.signed_name,
         signature: c.signature_image,
         paymentMethod: c.payment_method,
+        needsInstall: (form.buses || []).some((b) => b.service !== 'print'),
       },
     });
   } catch (err) { console.error(err); res.status(500).json({ success: false, message: 'Server error.' }); }
 };
 
-// POST /wrap-contracts/public/:token/sign { signedName, signature, signedDate, paymentMethod, agree }
+// POST /wrap-contracts/public/:token/sign
 exports.sign = async (req, res) => {
   try {
-    const { signedName, signature, signedDate, paymentMethod, agree, addresses } = req.body || {};
-    if (!agree || !String(signedName || '').trim() || !signature) {
-      return res.status(400).json({ success: false, message: 'Please accept the contract and sign.' });
-    }
-    if (!['card', 'zelle', 'check'].includes(paymentMethod)) {
-      return res.status(400).json({ success: false, message: 'Please choose a payment method.' });
-    }
+    const { signedName, signature, signedDate, paymentMethod, agree, addresses, account } = req.body || {};
 
+    if (!agree || !String(signedName || '').trim() || !signature)
+      return res.status(400).json({ success: false, message: 'Please accept the contract and sign.' });
+    if (!['card', 'zelle', 'check'].includes(paymentMethod))
+      return res.status(400).json({ success: false, message: 'Please choose a payment method.' });
+
+    // account
+    const mode = account?.mode === 'existing' ? 'existing' : 'new';
+    const acctEmail = String(account?.email || '').trim().toLowerCase();
+    const password = String(account?.password || '');
+    if (!isEmail(acctEmail))
+      return res.status(400).json({ success: false, message: 'Please enter a valid email.' });
+    if (mode === 'new' && password.length < 8)
+      return res.status(400).json({ success: false, message: 'Password must be at least 8 characters.' });
+
+    // contract
+    const [rows] = await db.query(`SELECT * FROM vehicle_wrap_contracts WHERE sign_token=? AND ${ACTIVE}`, [req.params.token]);
+    const c = rows[0];
+    if (!c || c.contract_status === 'draft') return res.status(404).json({ success: false, message: 'Contract not found.' });
+    if (!['sent', 'viewed'].includes(c.contract_status))
+      return res.status(409).json({ success: false, message: 'This contract is already signed or no longer valid.' });
+
+    const form = parseJson(c.contract_json);
+    const needsInstall = (form.buses || []).some((b) => b.service !== 'print');
+
+    // addresses (install only required when the contract has installation)
     const clean = {};
-    for (const k of ['billing', 'install', 'shipping']) {
+    for (const k of needsInstall ? ['billing', 'install', 'shipping'] : ['billing', 'shipping']) {
       const a = addresses?.[k] || {};
-      if (['line1', 'city', 'state', 'zip'].some((f) => !String(a[f] || '').trim())) {
+      if (['line1', 'city', 'state', 'zip'].some((f) => !String(a[f] || '').trim()))
         return res.status(400).json({ success: false, message: `Please complete the ${k} address.` });
-      }
       clean[k] = Object.fromEntries(['line1', 'line2', 'city', 'state', 'zip'].map((f) => [f, String(a[f] || '').trim().slice(0, 200)]));
     }
-    const [rows] = await db.query(`SELECT contract_json FROM vehicle_wrap_contracts WHERE sign_token=? AND ${ACTIVE}`, [req.params.token]);
-    if (!rows.length) return res.status(404).json({ success: false, message: 'Contract not found.' });
-    const json = JSON.stringify({ ...parseJson(rows[0].contract_json), customerAddresses: clean });
 
+    // check the account BEFORE signing so the customer can fix it and retry
+    const user = await findUser(acctEmail);
+    if (mode === 'existing' && !user)
+      return res.status(404).json({ success: false, code: 'NO_ACCOUNT', message: 'No account found with this email. Please use the "New user" tab.' });
+    if (mode === 'new' && user)
+      return res.status(409).json({ success: false, code: 'ACCOUNT_EXISTS', message: 'An account with this email already exists. Please use the "Existing user" tab.' });
+
+    // sign
     const ip = getIp(req);
     const ua = String(req.headers['user-agent'] || '').slice(0, 255);
+    const json = JSON.stringify({ ...form, customerAddresses: clean, accountEmail: acctEmail });
     const [r] = await db.query(
       `UPDATE vehicle_wrap_contracts SET contract_status='signed', contract_json=?, signed_at=NOW(), signed_name=?, signature_image=?,
          signed_date=?, payment_method=?, signed_ip=?, signed_user_agent=?, ip_address=?
        WHERE sign_token=? AND contract_status IN ('sent','viewed') AND ${ACTIVE}`,
       [json, String(signedName).trim(), signature, signedDate || null, paymentMethod, ip, ua, ip, req.params.token]);
-    if (!r.affectedRows) return res.status(409).json({ success: false, message: 'This contract is already signed or no longer valid.' });
+    if (!r.affectedRows)
+      return res.status(409).json({ success: false, message: 'This contract is already signed or no longer valid.' });
+
+    // log the customer in
     let redirectUrl = null;
-    try { redirectUrl = await loginUrlForContract(req.params.token); }
-    catch (e) { console.error('[wrap] auto-login failed', e); }
-    res.json({ success: true, redirectUrl });
+    let notice = null;
+    try {
+      if (mode === 'new') {
+        const b = clean.billing;
+        const address = [b.line1, b.line2, b.city, `${b.state} ${b.zip}`].filter(Boolean).join(', ');
+        const userId = await createCustomer({
+          name: String(signedName).trim(), email: acctEmail, phone: c.customer_phone, address, password,
+        });
+        redirectUrl = loginUrl(userId);
+      } else if (
+        user.group_id === 4 && user.active === 1 &&
+        acctEmail === String(c.customer_email || '').trim().toLowerCase()
+      ) {
+        redirectUrl = loginUrl(user.id);
+      } else {
+        notice = 'Contract signed. Please log in to your account to see your orders.';
+      }
+    } catch (e) {
+      console.error('[wrap] account/login step failed', e);
+      notice = 'Contract signed, but we could not log you in automatically. Please log in to see your orders.';
+    }
+
+    res.json({ success: true, redirectUrl, notice });
   } catch (err) { console.error(err); res.status(500).json({ success: false, message: 'Server error.' }); }
 };

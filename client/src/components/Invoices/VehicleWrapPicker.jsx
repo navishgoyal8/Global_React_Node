@@ -21,7 +21,7 @@ const r2 = (v) => Math.round(v * 100) / 100;
 const money = (v) => `$${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const svcOf = (w) => SERVICES[w.service] || SERVICES.both;
 // older wraps saved a single w / h: show it as one side
-const getSides = (w) => (w.sides?.length ? w.sides : [{ id: 1, name: 'Left Side', w: w.w || '', h: w.h || '' }]);
+const getSides = (w) => (w.sides?.length ? w.sides : [{ id: 1, name: 'Left Side', w: w.w || '', h: w.h || '', imageUrl: '' }]);
 
 export const calcWrap = (w = {}) => {
   const svc = svcOf(w);
@@ -42,13 +42,16 @@ export const calcWrap = (w = {}) => {
 
 const DEFAULT_WRAP = {
   service: 'both', vehicle: 'Bus', label: '', qty: 1,
-  sides: [{ id: 1, name: 'Left Side', w: '', h: '' }],
+  sides: [{ id: 1, name: 'Left Side', w: '', h: '', imageUrl: '' }],
   brand: BRANDS[0], warranty: '2 Years',
   printVendor: PRINT_VENDORS[0], printRate: '',
   installVendor: INSTALL_VENDORS[0], installRate: '',
   marginMode: 'percent', profitPct: '35', profitAmt: '',
   taxPct: TAX_PCT, imageUrl: '',
 };
+
+// the item thumbnail = full-vehicle design if set, otherwise the first side design
+const coverImage = (wrap) => wrap.imageUrl || getSides(wrap).find((s) => s.imageUrl)?.imageUrl || null;
 
 const buildItem = (wrap, id) => ({
   id,
@@ -57,7 +60,7 @@ const buildItem = (wrap, id) => ({
   name: `${wrap.vehicle} Wrap${wrap.label ? ` – ${wrap.label}` : ''}${wrap.service && wrap.service !== 'both' ? ` (${svcOf(wrap).label})` : ''}`,
   price: calcWrap(wrap).total, // whole line (all vehicles, profit and tax included)
   quantity: 1,
-  img: wrap.imageUrl || null,
+  img: coverImage(wrap),
   wrap,
 });
 
@@ -75,26 +78,47 @@ const Options = ({ list }) => list.map((o) => <option key={o}>{o}</option>);
 
 const VehicleWrapPicker = ({ cartItems, onChange, locked, lockReason }) => {
   const [open, setOpen] = React.useState(true);
+  const [uploading, setUploading] = React.useState(null); // `${itemId}:${sideId}` | `${itemId}:full`
   const wraps = cartItems.filter((i) => i.type === 'B');
+
+  // always read the latest cart after an async upload finishes
+  const cartRef = React.useRef(cartItems);
+  cartRef.current = cartItems;
 
   const addWrap = () => {
     if (locked) return;
     onChange([...cartItems, buildItem({ ...DEFAULT_WRAP }, `wrap-${Date.now()}`)]);
   };
   const removeWrap = (id) => onChange(cartItems.filter((i) => i.id !== id));
-  const update = (id, patch) => onChange(cartItems.map((i) => (i.id === id ? buildItem({ ...i.wrap, ...patch }, i.id) : i)));
+  const update = (id, patch) => onChange(cartRef.current.map((i) => (i.id === id ? buildItem({ ...i.wrap, ...patch }, i.id) : i)));
 
-  const pickImage = async (id, file) => {
+  const uploadFile = async (file) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    const res = await fetch(`${API_BASE_URL}/uploads/apparel-logo?kind=wrap`, { method: 'POST', body: fd });
+    const json = await res.json();
+    if (!res.ok || !json.success) throw new Error(json.message || 'Upload failed');
+    return json.url;
+  };
+
+  // sideId = null -> full-vehicle design, otherwise the design for that side
+  const pickImage = async (itemId, sideId, file) => {
     if (!file) return;
+    const key = `${itemId}:${sideId ?? 'full'}`;
+    setUploading(key);
     try {
-      const fd = new FormData();
-      fd.append('file', file);
-      const res = await fetch(`${API_BASE_URL}/uploads/apparel-logo?kind=wrap`, { method: 'POST', body: fd });
-      const json = await res.json();
-      if (!res.ok || !json.success) throw new Error(json.message || 'Upload failed');
-      update(id, { imageUrl: json.url });
+      const url = await uploadFile(file);
+      if (sideId == null) {
+        update(itemId, { imageUrl: url });
+      } else {
+        const item = cartRef.current.find((i) => i.id === itemId);
+        if (!item) return;
+        update(itemId, { sides: getSides(item.wrap).map((s) => (s.id === sideId ? { ...s, imageUrl: url } : s)) });
+      }
     } catch (e) {
       alert(`❌ ${e.message}`);
+    } finally {
+      setUploading(null);
     }
   };
 
@@ -150,17 +174,47 @@ const VehicleWrapPicker = ({ cartItems, onChange, locked, lockReason }) => {
               <div className="vw-sides">
                 <div className="vw-row">
                   <strong>Sides</strong>
-                  <button type="button" className="vw-add" onClick={() => setSides([...sides, { id: Date.now(), name: '', w: '', h: '' }])}>+ Add Side</button>
+                  <button type="button" className="vw-add" onClick={() => setSides([...sides, { id: Date.now(), name: '', w: '', h: '', imageUrl: '' }])}>+ Add Side</button>
                 </div>
                 <div className="vw-side vw-side-head"><span>Side Name</span><span>Width (ft)</span><span>Height (ft)</span></div>
-                {sides.map((s) => (
-                  <div className="vw-side" key={s.id}>
-                    <input aria-label="Side name" placeholder="Side name" value={s.name} onChange={(e) => editSide(s.id, { name: e.target.value })} />
-                    <input className="c" aria-label="Width in feet" type="number" min="0" step="0.1" inputMode="decimal" value={s.w} onChange={(e) => editSide(s.id, { w: e.target.value })} />
-                    <input className="c" aria-label="Height in feet" type="number" min="0" step="0.1" inputMode="decimal" value={s.h} onChange={(e) => editSide(s.id, { h: e.target.value })} />
-                    <button type="button" className="vw-btn red icon" aria-label="Remove side" disabled={sides.length === 1} onClick={() => setSides(sides.filter((x) => x.id !== s.id))}><Trash /></button>
-                  </div>
-                ))}
+                {sides.map((s) => {
+                  const busy = uploading === `${item.id}:${s.id}`;
+                  return (
+                    <div className="vw-sideblock" key={s.id}>
+                      <div className="vw-side">
+                        <input aria-label="Side name" placeholder="Side name" value={s.name} onChange={(e) => editSide(s.id, { name: e.target.value })} />
+                        <input className="c" aria-label="Width in feet" type="number" min="0" step="0.1" inputMode="decimal" value={s.w} onChange={(e) => editSide(s.id, { w: e.target.value })} />
+                        <input className="c" aria-label="Height in feet" type="number" min="0" step="0.1" inputMode="decimal" value={s.h} onChange={(e) => editSide(s.id, { h: e.target.value })} />
+                        <button type="button" className="vw-btn red icon" aria-label="Remove side" disabled={sides.length === 1} onClick={() => setSides(sides.filter((x) => x.id !== s.id))}><Trash /></button>
+                      </div>
+                      <div className="vw-sdesign">
+                        {s.imageUrl ? (
+                          <a href={s.imageUrl} target="_blank" rel="noreferrer" className="vw-thumb" title="Open full size">
+                            <img src={s.imageUrl} alt={`${s.name || 'Side'} design`} />
+                          </a>
+                        ) : (
+                          <span className="vw-muted">{busy ? 'Uploading…' : `No design for ${s.name || 'this side'}`}</span>
+                        )}
+                        {s.imageUrl && (
+                          <a className="vw-btn blue" href={s.imageUrl} target="_blank" rel="noreferrer">👁 View</a>
+                        )}
+                        <label className={`vw-btn blue push${busy ? ' is-busy' : ''}`}>
+                          {busy ? 'Uploading…' : s.imageUrl ? 'Change design' : 'Upload design'}
+                          <input
+                            type="file"
+                            accept="image/*"
+                            hidden
+                            disabled={busy}
+                            onChange={(e) => { pickImage(item.id, s.id, e.target.files[0]); e.target.value = ''; }}
+                          />
+                        </label>
+                        {s.imageUrl && (
+                          <button type="button" className="vw-btn red" onClick={() => editSide(s.id, { imageUrl: '' })}><Trash /> Remove</button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
 
               <div className="vw-grid">
@@ -172,23 +226,23 @@ const VehicleWrapPicker = ({ cartItems, onChange, locked, lockReason }) => {
                 <Field label="Warranty" className="s6 half">
                   <select value={w.warranty} onChange={set('warranty')}><Options list={WARRANTIES} /></select>
                 </Field>
-                {svc.print && (
+                {(
                   <>
-                    <Field label="Print Vendor" className="s3">
-                      <select value={w.printVendor} onChange={set('printVendor')}><Options list={PRINT_VENDORS} /></select>
+                    <Field label="Print Vendor" className={`s3${svc.print ? '' : ' off'}`}>
+                      <select disabled={!svc.print} value={w.printVendor} onChange={set('printVendor')}><Options list={PRINT_VENDORS} /></select>
                     </Field>
-                    <Field label="Print $/Sq Ft" className="s3">
-                      <input type="number" min="0" step="0.01" inputMode="decimal" placeholder="3.50" value={w.printRate} onChange={set('printRate')} />
+                    <Field label="Print $/Sq Ft" className={`s3${svc.print ? '' : ' off'}`}>
+                      <input type="number" min="0" step="0.01" inputMode="decimal" placeholder="3.50" disabled={!svc.print} value={w.printRate} onChange={set('printRate')} />
                     </Field>
                   </>
                 )}
-                {svc.install && (
+                {(
                   <>
-                    <Field label="Install Vendor" className="s3">
-                      <select value={w.installVendor} onChange={set('installVendor')}><Options list={INSTALL_VENDORS} /></select>
+                    <Field label="Install Vendor" className={`s3${svc.install ? '' : ' off'}`}>
+                      <select disabled={!svc.install} value={w.installVendor} onChange={set('installVendor')}><Options list={INSTALL_VENDORS} /></select>
                     </Field>
-                    <Field label="Install $/Sq Ft" className="s3">
-                      <input type="number" min="0" step="0.01" inputMode="decimal" placeholder="6.00" value={w.installRate} onChange={set('installRate')} />
+                    <Field label="Install $/Sq Ft" className={`s3${svc.install ? '' : ' off'}`}>
+                      <input type="number" min="0" step="0.01" inputMode="decimal" placeholder="6.00" disabled={!svc.install} value={w.installRate} onChange={set('installRate')} />
                     </Field>
                   </>
                 )}
@@ -216,11 +270,15 @@ const VehicleWrapPicker = ({ cartItems, onChange, locked, lockReason }) => {
                 <div className="total"><span>Total</span><b>{money(t.total)}</b></div>
               </div>
 
+              {/* optional overall mock-up (also keeps older saved wraps working) */}
               <div className="vw-img">
-                {w.imageUrl ? <img src={w.imageUrl} alt="Wrap design" /> : <span className="vw-muted">No design image</span>}
+                {w.imageUrl ? <img src={w.imageUrl} alt="Full vehicle design" /> : <span className="vw-muted">No full-vehicle design (optional)</span>}
+                {w.imageUrl && (
+                  <a className="vw-btn blue" href={w.imageUrl} target="_blank" rel="noreferrer">👁 View</a>
+                )}
                 <label className="vw-btn blue push">
-                  {w.imageUrl ? 'Change' : 'Upload'}
-                  <input type="file" accept="image/*" hidden onChange={(e) => pickImage(item.id, e.target.files[0])} />
+                  {uploading === `${item.id}:full` ? 'Uploading…' : w.imageUrl ? 'Change full design' : 'Upload full design'}
+                  <input type="file" accept="image/*" hidden onChange={(e) => { pickImage(item.id, null, e.target.files[0]); e.target.value = ''; }} />
                 </label>
                 {w.imageUrl && <button type="button" className="vw-btn red" onClick={() => update(item.id, { imageUrl: '' })}><Trash /> Remove</button>}
               </div>
@@ -250,6 +308,10 @@ const CSS = `
 .vw-btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid; font-size: 12.5px; font-weight: 700; cursor: pointer; }
 .vw-btn.red { background: #fef2f2; border-color: #fecaca; color: #dc2626; }
 .vw-btn.blue { background: #eff6ff; border-color: #bfdbfe; color: #1d4ed8; }
+.vw-btn.is-busy { opacity: .6; pointer-events: none; }
+.vw a.vw-btn { text-decoration: none; }
+.vw input:not([type=radio]):not([type=file]):disabled, .vw select:disabled { background: #f3f4f6; color: #9ca3af; border-color: #e5e7eb; cursor: not-allowed; }
+.vw-f.off > span { color: #9ca3af; }
 .vw-btn.icon { width: 34px; height: 34px; padding: 0; }
 .vw-service { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid #d8dce6; border-radius: 12px; overflow: hidden; margin-bottom: 10px; }
 .vw-service label { display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 36px; padding: 4px; margin: 0; font-size: 12.5px; font-weight: 700; color: #374151; text-align: center; cursor: pointer; }
@@ -269,6 +331,15 @@ const CSS = `
 .vw-add { height: 28px; padding: 0 12px; border: 1px solid #5b3df5; border-radius: 999px; background: #fff; color: #3b1fd8; font-size: 12px; font-weight: 700; }
 .vw-side { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr) 34px; gap: 6px; align-items: center; margin-top: 5px; }
 .vw-side-head { margin-top: 0; }
+
+/* per-side design */
+.vw-sideblock { margin-top: 8px; padding-top: 2px; border-top: 1px dashed #dfe3ee; }
+.vw-sideblock:first-of-type { border-top: 0; }
+.vw-sdesign { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+.vw-thumb { display: block; line-height: 0; border-radius: 8px; overflow: hidden; border: 1px solid #dfe3ee; background: #f3f4f6; }
+.vw-thumb img { display: block; height: 56px; max-width: 160px; object-fit: contain; }
+.vw-sdesign .push { margin-left: auto; }
+
 .vw-profit { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; border-top: 1px solid #e8eaf0; padding-top: 8px; }
 .vw-seg { display: flex; height: 36px; border: 1px solid #cfd4df; border-radius: 999px; overflow: hidden; }
 .vw-seg button { border: 0; background: #fff; padding: 0 14px; font-size: 12.5px; font-weight: 700; color: #0f172a; }
