@@ -30,6 +30,7 @@ const ASSOCIATIONS = ['NLA', 'WMA', 'ABA', 'CalAct'];
 const DEFAULT_PACKAGE = "without";
 const usd = (n) => '$' + Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
 
+
 const linePrice = (i) => {
   const n = i.coversCount || 1;
   const unit = i.member && i.pkgMemberPrice != null ? i.pkgMemberPrice : i.pkgPrice;
@@ -40,10 +41,10 @@ const buildPackages = (p) => {
 
   if (kindOf(p) !== 'covers') return [];
   if (Array.isArray(p.packages) && p.packages.length > 0) {
-  return p.packages.map(k => k.id === 'single'
-    ? { ...k, price: k.price ?? p.price, memberPrice: k.memberPrice ?? Math.max(0, (k.price ?? p.price) - 6) }
-    : k);
-}
+    return p.packages.map(k => k.id === 'single'
+      ? { ...k, price: k.price ?? p.price, memberPrice: k.memberPrice ?? Math.max(0, (k.price ?? p.price) - 6) }
+      : k);
+  }
 
   return [
     { id: 'single', title: 'Individual Cover', sub: 'Per Seat', price: p.price, memberPrice: Math.max(0, p.price - 6), qty: 1 },
@@ -95,12 +96,12 @@ const groupByStyle = (list) => {
       const g = { ...p, variants: [variant], variantIds: [p.id], fitments: [...(p.fitments || [])] };
       byStyle.set(key, g);
       out.push(g);
-        } else {
+    } else {
       head.variants.push(variant);
       head.variantIds.push(p.id);
       head.stockQty += p.stockQty;
       if (!head.listDescription && p.listDescription) {
-         head.listDescription = p.listDescription;
+        head.listDescription = p.listDescription;
       }
       for (const f of p.fitments || []) {
         if (!head.fitments.some((x) => x.id === f.id)) head.fitments.push(f);
@@ -127,6 +128,7 @@ const Storefront = () => {
   const [detailInstall, setDetailInstall] = useState(null);
   const [barHidden, setBarHidden] = useState(false);
   const [barInstallFor, setBarInstallFor] = useState(null);
+  const [linkedId, setLinkedId] = useState(null);
 
   const path = location.pathname;
   const tabParam = searchParams.get('tab');
@@ -160,7 +162,7 @@ const Storefront = () => {
   const [products, setProducts] = useState([]);
 
   const byId = (id) => products.find((x) =>
-  String(x.id) === String(id) || (x.variantIds || []).some((v) => String(v) === String(id)));
+    String(x.id) === String(id) || (x.variantIds || []).some((v) => String(v) === String(id)));
   const [isLoading, setIsLoading] = useState(true);
   const [isWishlistOpen, setIsWishlistOpen] = useState(false);
 
@@ -198,9 +200,9 @@ const Storefront = () => {
 
   useEffect(() => localStorage.setItem('seatcover_cart', JSON.stringify(cart)), [cart]);
   useEffect(() => localStorage.setItem('seatcover_wishlist', JSON.stringify(wishlist)), [wishlist]);
-  useEffect(() => { 
-    setBarHidden(false); 
-  
+  useEffect(() => {
+    setBarHidden(false);
+
   }, [cart.reduce((t, i) => t + i.qty, 0)]);
 
   const cartCount = cart.reduce((t, i) => t + i.qty, 0);
@@ -315,12 +317,11 @@ const Storefront = () => {
                 maxH: parseFloat(a.max_height_in) || 0,
                 image: a.image,
                 textBoxes: (() => {
-                  try 
-                  { 
-                    return (typeof a.text_boxes === 'string' ? JSON.parse(a.text_boxes) : a.text_boxes) || []; 
+                  try {
+                    return (typeof a.text_boxes === 'string' ? JSON.parse(a.text_boxes) : a.text_boxes) || [];
                   }
-                  catch { 
-                    return []; 
+                  catch {
+                    return [];
                   }
                 })(),
               })),
@@ -352,6 +353,21 @@ const Storefront = () => {
       setDetailFitment(0);
       setCurrentImageIdx(0);
       window.scrollTo(0, 0);
+      const item = p && cart.find(i => i.cartItemId === location.state?.cartItemId);
+      setLinkedId(item ? item.cartItemId : null);
+      if (item) {
+        setDetailColor(item.selectedColor);
+        setDetailStitching(item.selectedStitching);
+        setDetailPattern(item.selectedPattern);
+        setDetailEmbroidery(item.embroidery || null);
+        setDetailPackage(item.packageId || DEFAULT_PACKAGE);
+        setDetailMember(!!item.member);
+        setDetailInstall(item.installPerCover ? {
+          covers: item.installCovers ?? ((item.coversCount || 1) > 1 ? item.coversCount : item.qty),
+          perCover: item.installPerCover,
+        } : null);
+        setDetailFitment(Math.max(0, (p.fitments || []).map(fitmentLabel).filter(Boolean).indexOf(item.selectedFitment)));
+      }
     }
   }, [productId, products]);
 
@@ -428,6 +444,8 @@ const Storefront = () => {
         returnTo: location.pathname + location.search,
         saved: detailEmbroidery,
         initial: { color: detailColor, stitching: detailStitching, pattern: detailPattern },
+        editingCartItemId: linkedId,
+        initialQty: currentVariantQty || 1
       },
     });
   };
@@ -498,18 +516,34 @@ const Storefront = () => {
     });
   };
 
-    const applyInstallToCartItem = (cartItemId, choice) => {
+  const applyInstallToCartItem = (cartItemId, choice) => {
     setCart(prev => prev.map(i => {
       if (i.cartItemId !== cartItemId || i.pkgPrice == null) return i;
       let next;
       if (choice.large) {
         const big = buildPackages(i).find(k => k.id === 'large');
         if (!big) return i;
-        next = { ...i, packageId: 'large', packageTitle: big.title, coversCount: big.qty, pkgPrice: big.price,
-          pkgMemberPrice: big.memberPrice != null ? big.memberPrice : null, installPerCover: 0, installIncluded: true, qty: 1 };
+        next = {
+          ...i, packageId: 'large', packageTitle: big.title, coversCount: big.qty, pkgPrice: big.price,
+          pkgMemberPrice: big.memberPrice != null ? big.memberPrice : null, installPerCover: 0, installIncluded: true, qty: 1
+        };
       } else {
         next = { ...i, installPerCover: choice.perCover, installIncluded: true, qty: (i.coversCount || 1) > 1 ? i.qty : choice.covers };
       }
+      return { ...next, price: linePrice(next) };
+    }));
+  };
+
+  const changeCartItemQty = (item, delta) => {
+    setCart(prev => prev.map(i =>
+      i.cartItemId === item.cartItemId ? { ...i, qty: Math.max(1, i.qty + delta) } : i
+    ));
+  };
+
+    const removeInstallFromCartItem = (cartItemId) => {
+    setCart(prev => prev.map(i => {
+      if (i.cartItemId !== cartItemId) return i;
+      const next = { ...i, installPerCover: 0, installCovers: null, installIncluded: false };
       return { ...next, price: linePrice(next) };
     }));
   };
@@ -531,6 +565,7 @@ const Storefront = () => {
         saved: it.embroidery || null,
         initial: { color: it.selectedColor, stitching: it.selectedStitching, pattern: it.selectedPattern },
         editingCartItemId: it.cartItemId,
+        initialQty: it.qty,
       },
     });
   };
@@ -578,14 +613,41 @@ const Storefront = () => {
   };
 
   const viewingProduct = productId ? byId(productId) : null;
- 
+
   const detailPackages = viewingProduct ? buildPackages(viewingProduct) : [];
   const detailFitments = viewingProduct ? (viewingProduct.fitments || []).map(fitmentLabel).filter(Boolean) : [];
   const selNow = detailPackages.length
-   ? { pkg: detailPackage, member: detailMember, fitment: detailFitments[detailFitment] || '', install: detailInstall }
+    ? { pkg: detailPackage, member: detailMember, fitment: detailFitments[detailFitment] || '', install: detailInstall }
     : undefined;
-  const currentVariantQty = viewingProduct
+  const linked = viewingProduct ? cart.find(i => i.cartItemId === linkedId) : null;
+  const currentVariantQty = linked ? linked.qty : viewingProduct
     ? getVariantQty(viewingProduct.id, detailColor, detailStitching, detailPattern, detailEmbroidery, selNow) : 0;
+
+  useEffect(() => {
+    if (!linked || !selNow) return;
+    const pkg = detailPackages.find(k => k.id === selNow.pkg);
+    if (!pkg) return;
+    const count = pkg.qty;
+    const ins = !pkg.install ? selNow.install : null;
+    setCart(prev => prev.map(i => {
+      if (i.cartItemId !== linkedId) return i;
+      const next = {
+        ...i,
+        selectedColor: detailColor, selectedStitching: detailStitching, selectedPattern: detailPattern,
+        embroidery: detailEmbroidery,
+        packageId: pkg.id, packageTitle: pkg.title, coversCount: count,
+        pkgPrice: pkg.price, pkgMemberPrice: pkg.memberPrice ?? null,
+        installPerCover: ins ? ins.perCover : 0,
+        installCovers: ins ? ins.covers : null,
+        installIncluded: !!pkg.install || !!ins,
+        member: selNow.member, membershipFee: selNow.member ? MEMBERSHIP_FEE : 0,
+        selectedFitment: selNow.fitment,
+        qty: ins && count === 1 && i.installCovers !== ins.covers ? ins.covers
+          : (i.coversCount || 1) === count ? i.qty : 1,
+      };
+      return { ...next, price: linePrice(next) };
+    }));
+  }, [linkedId, detailColor, detailStitching, detailPattern, detailEmbroidery, detailPackage, detailMember, detailInstall, detailFitment]);
 
   const renderDefaultCard = (product) => (
     <ProductCard
@@ -601,14 +663,14 @@ const Storefront = () => {
   );
 
   const renderCard = (product) => kindOf(product) !== 'covers' ? renderDefaultCard(product) : (
-  <SeatCoverCard
-    key={product.id}
-    product={product}
-    wished={wishlist[product.id]}
-    onToggleWish={toggleWishlist}
-    onOpen={(id, color) => { if (color) writeSel(id, { color }); goToProduct(id); }}
-  />
-);
+    <SeatCoverCard
+      key={product.id}
+      product={product}
+      wished={wishlist[product.id]}
+      onToggleWish={toggleWishlist}
+      onOpen={(id, color) => { if (color) writeSel(id, { color }); goToProduct(id); }}
+    />
+  );
 
   const filterPanel = (
     <AdvanceFilters open={filtersOpen} onToggle={() => setFiltersOpen((o) => !o)} activeCount={activeCount}>
@@ -673,13 +735,20 @@ const Storefront = () => {
           install={detailInstall}
           onApplyInstall={setDetailInstall}
           onAdd={() => handleAddToCart(viewingProduct, detailColor, detailStitching, detailPattern, detailEmbroidery, selNow)}
-          onUpdateQty={(d) => handleUpdateQty(viewingProduct, detailColor, detailStitching, detailPattern, d, detailEmbroidery, selNow)}
+          onUpdateQty={(d) => linked
+            ? setCart(prev => prev.map(i => i.cartItemId === linkedId ? { ...i, qty: i.qty + d } : i).filter(i => i.qty > 0))
+            : handleUpdateQty(viewingProduct, detailColor, detailStitching, detailPattern, d, detailEmbroidery, selNow)}
           onBuyNow={() => {
-            if (currentVariantQty === 0) handleAddToCart(viewingProduct, detailColor, detailStitching, detailPattern, detailEmbroidery, selNow);
+            // plain cover: no embroidery, no add-on installation
+            handleAddToCart(
+              viewingProduct, detailColor, detailStitching, detailPattern,
+              null,
+              selNow ? { ...selNow, install: null } : selNow
+            );
             goToCart();
           }}
           onBack={goHome}
-          
+
         />
       ) : (
         // ── MAIN STOREFRONT LIST VIEW ──
@@ -745,25 +814,45 @@ const Storefront = () => {
       )}
 
       {cartCount > 0 && !barHidden && (
-         <CartStickyBar
+        <CartStickyBar
           cart={cart} cartCount={cartCount} cartTotal={cartTotal}
           membershipFee={MEMBERSHIP_FEE}
           onViewCart={goToCart} onClose={() => setBarHidden(true)}
           onUploadLogo={goToEmbroideryForItem}
           onInstall={(it) => setBarInstallFor(it.cartItemId)}
-           onJoin={() => setCartMember(true)}
-         />
-      )}
-      {barItem && (
-        <InstallModal
-          startCount={(barItem.coversCount || 1) > 1 ? barItem.coversCount : Math.max(10, barItem.qty)}
-          fixed={(barItem.coversCount || 1) > 1}
-          largeAvailable={!!barBig}
-          largePrice={barBig ? (barItem.member && barBig.memberPrice != null ? barBig.memberPrice : barBig.price) : 0}
-          onClose={() => setBarInstallFor(null)}
-          onApply={(c) => applyInstallToCartItem(barItem.cartItemId, c)}
+          onJoin={() => { setCartMember(true); if (linked) chooseMember(true); }}
+          onQty={changeCartItemQty}
         />
       )}
+            {barItem && (() => {
+        const unit = barItem.member && barItem.pkgMemberPrice != null ? barItem.pkgMemberPrice : barItem.pkgPrice;
+        const labels = [...new Set((barItem.embroidery?.placements || []).map(p => p.label).filter(Boolean))].join(', ');
+        return (
+          <InstallModal
+            startCount={(barItem.coversCount || 1) > 1 ? barItem.coversCount : Math.max(10, barItem.qty)}
+            fixed={(barItem.coversCount || 1) > 1}
+            largeAvailable={!!barBig}
+            largePrice={barBig ? (barItem.member && barBig.memberPrice != null ? barBig.memberPrice : barBig.price) : 0}
+            coverPrice={unit / (barItem.coversCount || 1)}
+            originalQty={barItem.installPerCover ? 1 : barItem.qty}
+            embroideryFee={barItem.embroidery?.fee || 0}
+            embroideryLabel={labels}
+            hasInstall={!!barItem.installPerCover}
+            onRemove={() => {
+              removeInstallFromCartItem(barItem.cartItemId);
+              if (barItem.cartItemId === linkedId) setDetailInstall(null);
+            }}
+            onWatchVideo={viewingProduct?.videoUrl ? () => window.open(viewingProduct.videoUrl, '_blank', 'noopener') : undefined}
+            onClose={() => setBarInstallFor(null)}
+            onApply={(c) => {
+              applyInstallToCartItem(barItem.cartItemId, c);
+              if (barItem.cartItemId !== linkedId) return;
+              if (c.large) { setDetailPackage('large'); setDetailInstall(null); }
+              else setDetailInstall({ covers: c.covers, perCover: c.perCover });
+            }}
+          />
+        );
+      })()}
 
       {/* {barItem && (
         <InstallModal

@@ -2,6 +2,7 @@
 const db = require('../config/db');
 const bcrypt = require('bcrypt');
 const crypto = require('crypto');
+const { priceCoverLine, membershipItem, toPlacement, saveExtras } = require('./seatCoverOrderController');
 
 const SHARED_SECRET = 'GlobalLimosSeatCoversSecret12345';
 
@@ -95,10 +96,12 @@ const insertApparelDetails = async (connection, { orderId, orderItemId, productI
 
 const round2 = (n) => Math.round(n * 100) / 100;
 
-const createPhysicalOrder = async (connection, { userId, customerData, items, shipping, orderGroupRef }) => {
-  const subtotal = round2(items.reduce((s, it) => s + (it.actualPrice + (it.embFee || 0)) * it.qty, 0));
-  const tax = round2(subtotal * 0.08);
-  const total = round2(subtotal + tax + shipping);
+const createPhysicalOrder = async (connection, { userId, customerData, items, shipping, orderGroupRef, promoRate = 0 }) => {
+
+  const subtotal = round2(items.reduce((s, it) => s + it.lineUnit * it.qty, 0));
+  const discount = round2(subtotal * promoRate);
+  const tax = round2((subtotal - discount) * 0.08);
+  const total = round2(subtotal - discount + tax + shipping);
 
   const busDetail = items.map(item => {
     if (item.isCustomApparel) {
@@ -131,12 +134,15 @@ const createPhysicalOrder = async (connection, { userId, customerData, items, sh
   const orderId = orderResult.insertId;
 
   await connection.query(
-    `UPDATE orders SET tax_amount = ?, shipping_amount = ?, discount_amount = 0, order_group_ref = ? WHERE id = ?`,
-    [tax, shipping, orderGroupRef, orderId]
+    `UPDATE orders SET tax_amount = ?, shipping_amount = ?, discount_amount = ?, order_group_ref = ? WHERE id = ?`,
+    [tax, shipping, discount, orderGroupRef, orderId]
   );
 
   for (const item of items) {
-    const totalValue = item.actualPrice * item.qty;
+    const isCover = !item.isCustomApparel;
+    const covers = isCover ? item.count * item.qty : item.qty;
+    const unit = isCover ? item.coverUnit / item.count : item.actualPrice;
+    const totalValue = isCover ? item.coverUnit * item.qty : item.actualPrice * item.qty;
     let lColor, sColor, patternCode, description;
     if (item.isCustomApparel) {
       const cfg = item.apparel || {};
@@ -157,28 +163,21 @@ const createPhysicalOrder = async (connection, { userId, customerData, items, sh
        (order_id, category, product, leather_color, stitch_color, pattern, description, ndr, discount, disc_price, qty, total_price, created_at) 
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, NOW())`,
       [orderId, item.categoryId, item.productId, lColor, sColor, patternCode, description,
-        Math.round(item.actualPrice), Math.round(item.actualPrice), item.qty, Math.round(totalValue)]
+        Math.round(unit), Math.round(unit), covers, Math.round(totalValue)]
     );
 
     if (item.isCustomApparel) {
       await insertApparelDetails(connection, { orderId, orderItemId: itemResult.insertId, productId: item.productId, item });
     } else {
-      await connection.query(`UPDATE products SET qty = ?, modified_on = NOW() WHERE id = ?`, [item.stockAfter, item.productId]);
-            
+      await connection.query('UPDATE products SET qty = qty - ?, modified_on = NOW() WHERE id = ?', [covers, item.productId]);
+      await saveExtras(connection, orderId, itemResult.insertId, item);
       if (item.embroidery && (item.embroidery.placements || []).length) {
 
-        const placements = (item.embroidery.placements || []).map(p => ({
-          id: p.id,
-          label: String(p.label || '').slice(0, 60),
-          logoUrl: persistLogo(p.logoUrl),
-          area: p.area || null,
-          design: p.design || null,
-          bgImage: p.bgImage || null,
-        }));
+        const placements = item.embroidery.placements.map(p => toPlacement(p, persistLogo));
         await connection.query(
           `INSERT INTO order_item_embroidery (order_id, order_item_id, thread_color, fee_per_cover, placements_json, created_on)
            VALUES (?, ?, ?, ?, ?, NOW())`,
-          [orderId, itemResult.insertId, String(item.embroidery.threadColor || '').slice(0, 60), item.embFee || 0, JSON.stringify(placements)]        );
+          [orderId, itemResult.insertId, String(item.embroidery.threadColor || '').slice(0, 60), item.embFee || 0, JSON.stringify(placements)]);
       }
     }
   }
@@ -187,7 +186,8 @@ const createPhysicalOrder = async (connection, { userId, customerData, items, sh
 };
 
 exports.processCheckout = async (req, res) => {
-  const { cart, paymentMethod, customerData } = req.body;
+
+  const { cart, paymentMethod, customerData, promoCode, expectedTotal } = req.body;
   // console.log("cart",cart)
   const ip_address = req.ip || req.connection.remoteAddress || '127.0.0.1';
 
@@ -289,7 +289,7 @@ exports.processCheckout = async (req, res) => {
         const actualPrice = isApparel
           ? parseFloat(item.price || 0)
           : parseFloat(product.dp > 0 ? product.dp : (product.ndr || 0));
-                // embroidery is a STYLE-level setting (shared by display_name), not per variant row
+        // embroidery is a STYLE-level setting (shared by display_name), not per variant row
         let embFee = 0;
         const embPlacements = (item.embroidery && item.embroidery.placements) || [];
         if (!isApparel && embPlacements.length) {
@@ -313,11 +313,13 @@ exports.processCheckout = async (req, res) => {
           );
           if (areaRows.length !== ids.length) throw new Error('Invalid embroidery placement');
           embFee = round2(
-            (parseFloat(styleRow.custom_base_fee) || 0) +
+            (parseFloat(styleRow.custom_base_fee) || 25) +
             areaRows.slice(1).reduce((s, a) => s + (parseFloat(a.extra_fee) || 0), 0)
           );
         }
-        physicalSubtotal += ((actualPrice + embFee) * item.qty);
+        const line = isApparel ? {} : await priceCoverLine(connection, product, item, actualPrice);
+        const lineUnit = isApparel ? actualPrice : line.coverUnit + (embFee + line.installPerCover) * line.count;
+        physicalSubtotal += lineUnit * item.qty;
         totalPhysicalItems += item.qty;
         physicalItems.push({
           ...item,
@@ -325,6 +327,7 @@ exports.processCheckout = async (req, res) => {
           dbName: product.display_name || product.name,
           actualPrice: actualPrice,
           embFee,
+          ...line, lineUnit,
           isCustomApparel: isApparel,
           stockAfter: isApparel ? null : product.qty - item.qty,
           categoryId: product.category_id || 0
@@ -347,9 +350,17 @@ exports.processCheckout = async (req, res) => {
     else if (totalPhysicalItems === 7) shipping = 200;
     else if (totalPhysicalItems >= 8) shipping = totalPhysicalItems * 29;
 
-    const tax = physicalSubtotal * 0.08;
-    const physicalOrderTotal = physicalSubtotal + tax + shipping;
-    const trueOrderTotal = physicalSubtotal + digitalSubtotal;
+    if (physicalItems.some(i => i.member) && !digitalItems.some(i => i.type === 'M')) {
+      const m = await membershipItem(connection);
+      digitalItems.push(m);
+      digitalSubtotal += m.actualPrice;
+    }
+
+    const promoRate = String(promoCode || '').toUpperCase() === 'SAVE10' ? 0.1 : 0;
+    const serverTotal = physicalSubtotal * (1 - promoRate) * 1.08 + shipping + digitalSubtotal;
+    if (Math.abs(serverTotal - Number(expectedTotal)) > 0.05) {
+      throw new Error('Your cart total has changed. Please review your cart and try again.');
+    }
 
     // ==========================================
     // 3. ACTIVATE MEMBERSHIPS & LISTINGS 
@@ -402,7 +413,7 @@ exports.processCheckout = async (req, res) => {
         shippingLeft = round2(shippingLeft - share);
 
         createdOrders.push(await createPhysicalOrder(connection, {
-          userId, customerData, items, shipping: share, orderGroupRef: orderReference
+          userId, customerData, items, shipping: share, orderGroupRef: orderReference, promoRate
         }));
       }
     }
@@ -493,7 +504,7 @@ exports.chargeInvoice = async (req, res) => {
         }
       } else {
         const productId = item.id.toString().replace(/[^0-9]/g, '');
-        const [productRows] = await connection.query('SELECT id, display_name, name, qty, dp, ndr, category_id, is_customizable, custom_base_fee FROM products WHERE id = ? FOR UPDATE', [productId]);        if (productRows.length > 0) {
+        const [productRows] = await connection.query('SELECT id, display_name, name, qty, dp, ndr, category_id, is_customizable, custom_base_fee FROM products WHERE id = ? FOR UPDATE', [productId]); if (productRows.length > 0) {
           const product = productRows[0];
           physicalItems.push({
             ...item,
@@ -541,8 +552,8 @@ exports.chargeInvoice = async (req, res) => {
 
     if (physicalItems.length > 0) {
       const busDetail = physicalItems.map(item => {
-          const v = getSeatVariant(item);
-          return `${item.dbName} x${item.quantity || item.qty } (Leather: ${v.color || 'Standard'}, Stitch: ${v.stitching || 'Standard'}, Pattern: ${v.pattern || 'Standard'})`;
+        const v = getSeatVariant(item);
+        return `${item.dbName} x${item.quantity || item.qty} (Leather: ${v.color || 'Standard'}, Stitch: ${v.stitching || 'Standard'}, Pattern: ${v.pattern || 'Standard'})`;
       }).join(' | '); const payStatus = paymentType === 'deposit' ? 2 : 1;
 
       const [orderResult] = await connection.query(

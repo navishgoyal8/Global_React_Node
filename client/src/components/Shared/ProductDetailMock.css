@@ -257,3 +257,59 @@
 
 .pdm .pdm-sectitle { margin: 7px 0 5px; }
 .pdm .pdm-benefits { margin: 6px 0; padding: 5px 8px; }
+
+/* Buy Now with a small second line */
+.pdm-primary.has-sub { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; line-height: 1.15; padding-top: 6px; padding-bottom: 6px; min-width: 0; }
+.pdm-buy-main { font-size: clamp(15px, 4vw, 18px); font-weight: 700; }
+.pdm-primary.has-sub .pdm-buy-main,
+.pdm-primary.has-sub .pdm-buy-sub { color: #fff; }
+.pdm-buy-sub { display: block; max-width: 100%; font-size: clamp(10px, 2.8vw, 12px); font-weight: 400; opacity: .95; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+
+/* ----- font + polish ----- */
+.pdm, .pdm *, .pdm button, .pdm input, .pdm select,
+.cbar, .cbar *, .cbar button,
+.im-panel, .im-panel *, .im-panel button {
+  font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+.pdm { -webkit-font-smoothing: antialiased; letter-spacing: -0.01em; }
+
+/* headings */
+.pdm h1 { font-weight: 700; letter-spacing: -0.02em; }
+.pdm .pdm-sectitle { font-size: clamp(17px, 4.6vw, 21px); font-weight: 700; letter-spacing: -0.02em; margin-top: 14px; }
+.pdm .pdm-number { box-shadow: 0 2px 8px rgba(58, 31, 216, .3); }
+.pdm .pdm-customize h3 { font-weight: 700; letter-spacing: -0.02em; }
+.pdm .pdm-sw > b { font-weight: 600; }
+.pdm .pdm-sw > b small { font-weight: 500; margin-left: 4px; color: #6b7280; }
+
+/* option cards (packages and pricing) */
+.pdm .pdm-option { border-radius: 14px; transition: border-color .15s, box-shadow .15s, background .15s; }
+.pdm .pdm-option b { font-weight: 700; }
+.pdm .pdm-option:hover { box-shadow: 0 4px 14px rgba(58, 31, 216, .10); }
+.pdm .pdm-option.on { box-shadow: 0 4px 16px rgba(58, 31, 216, .16); }
+.pdm .pdm-money { font-weight: 700; letter-spacing: -0.02em; }
+.pdm .pdm-benefits { border-radius: 12px; font-weight: 500; padding: 9px 12px; }
+
+/* customize card */
+.pdm .pdm-customize { border-radius: 16px; box-shadow: 0 2px 12px rgba(20, 24, 60, .05); }
+.pdm .pdm-pill { font-weight: 500; transition: all .15s; }
+.pdm .pdm-pill.selectedPattern { font-weight: 600; box-shadow: 0 3px 10px rgba(58, 31, 216, .25); }
+
+/* installation / embroidery strip */
+.pdm .pdm-embfile { border-radius: 14px; font-weight: 500; }
+.pdm .pdm-embfile button { font-weight: 700; }
+
+/* buy row */
+.pdm .pdm-step { border-radius: 14px; }
+.pdm .pdm-step b { font-weight: 700; }
+.pdm .pdm-primary { border-radius: 14px; font-weight: 700; letter-spacing: -0.01em; box-shadow: 0 6px 18px rgba(58, 31, 216, .32); transition: transform .15s, box-shadow .15s; }
+.pdm .pdm-primary:hover { transform: translateY(-1px); box-shadow: 0 8px 22px rgba(58, 31, 216, .4); }
+.pdm .pdm-heart { border-radius: 14px; }
+
+/* add-on cards */
+.pdm .pdm-addons button { border-radius: 14px; font-weight: 700; transition: box-shadow .15s, transform .15s; }
+.pdm .pdm-addons button:hover { box-shadow: 0 4px 14px rgba(58, 31, 216, .14); transform: translateY(-1px); }
+.pdm .pdm-addons button small { font-weight: 500; }
+
+/* keep the page from hiding under the cart bar on phones */
+.pdm { padding-bottom: 8px; }

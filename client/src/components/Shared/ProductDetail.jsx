@@ -168,6 +168,7 @@ const ProductDetail = ({
   const largePrice = largePkg ? (member && largePkg.memberPrice != null ? largePkg.memberPrice : largePkg.price) : 0;
   const showAddons = hasPackages || embroideryEnabled;
 
+
   return (
     <div className="pdm">
       {showBack && <button className="pdm-back" onClick={onBack}><Chev dir="left" size={14} /> Back</button>}
@@ -325,7 +326,7 @@ const ProductDetail = ({
               <h3>Customize Your Covers</h3>
 
               <div className="pdm-sw">
-                <b>Color:<small>{cap(color)}</small></b>
+                <b>Leatherette Color:<small>{cap(color)}</small></b>
                 <ScrollRow itemCount={leatherOpts.length}>
                   {leatherOpts.map(c => <Swatch key={c.name} c={c} active={color === c.name} onClick={() => setColor(c.name)} />)}
                 </ScrollRow>
@@ -339,7 +340,7 @@ const ProductDetail = ({
               </div>
 
               <div className="pdm-sw">
-                <b>Pattern:<small>{pattern}</small></b>
+                <b>Stitch Pattern:<small>{pattern}</small></b>
                 <ScrollRow itemCount={patternOpts.length}>
                   {patternOpts.map(pt => (
                     <button key={pt} type="button" aria-pressed={pattern === pt} className={`pdm-pill ${pattern === pt ? 'selectedPattern' : ''}`} onClick={() => setPattern(pt)}>{pt}</button>
@@ -380,7 +381,12 @@ const ProductDetail = ({
             )}
             {qty === 0
               ? <button type="button" className="pdm-primary" onClick={onAdd}><CartIcon size={20} /> Add to Cart</button>
-              : <button type="button" className="pdm-primary" onClick={onBuyNow}>Buy Now →</button>}
+              : (
+                <button type="button" className={`pdm-primary${hasPackages ? ' has-sub' : ''}`} onClick={onBuyNow}>
+                  <span className="pdm-buy-main">Buy Now →</span>
+                  {hasPackages && <small className="pdm-buy-sub">Without Install &amp; Embroidery</small>}
+                </button>
+              )}
             <button type="button" className={`pdm-outline pdm-heart ${liked ? 'on' : ''}`} onClick={() => toggleWishlist(p.id)} aria-label="Wishlist" aria-pressed={liked}>
               <HeartIcon filled={liked} />
             </button>
@@ -443,6 +449,13 @@ const ProductDetail = ({
           fixed={isBundle}
           largeAvailable={!!largePkg}
           largePrice={largePrice}
+          coverPrice={basePrice / coverCount}
+          originalQty={install ? 1 : Math.max(1, qty)}
+          embroideryFee={embroidery ? embroidery.fee : 0}
+          embroideryLabel={embroidery ? describeEmbroidery(embroidery).labels : ''}
+          hasInstall={!!install}
+          onRemove={() => onApplyInstall && onApplyInstall(null)}
+          onWatchVideo={onWatchVideo}
           onClose={() => setInstallOpen(false)}
           onApply={(c) => { if (c.large) onPackageChange && onPackageChange('large'); else onApplyInstall && onApplyInstall(c); }}
         />

@@ -4,7 +4,7 @@ import './CartStickyBar.css';
 
 const usd = (n) => '$' + Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
 
-const CartStickyBar = ({ cart, cartCount, cartTotal, membershipFee, onViewCart, onClose, onUploadLogo, onInstall, onJoin }) => {
+const CartStickyBar = ({ cart, cartCount, cartTotal, membershipFee, onViewCart, onClose, onUploadLogo, onInstall, onJoin, onQty }) => {
   const [panel, setPanel] = useState(null); // 'emb' | 'install' | null
   const last = cart[cart.length - 1];
   if (!last) return null;
@@ -39,6 +39,11 @@ const CartStickyBar = ({ cart, cartCount, cartTotal, membershipFee, onViewCart, 
     <aside className="cbar" aria-label="Your cart">
       <div className="cbar-head">
         <h2>Your Cart ({cartCount} Item{cartCount === 1 ? '' : 's'}) · {usd(cartTotal)}</h2>
+        <div className="cbar-qty" aria-label="Quantity of the last added item">
+          <button type="button" onClick={() => onQty && onQty(last, -1)} disabled={last.qty <= 1} aria-label="Decrease quantity">−</button>
+          <span>{last.qty}</span>
+          <button type="button" onClick={() => onQty && onQty(last, 1)} aria-label="Increase quantity">+</button>
+        </div>
         <button type="button" className="cbar-close" onClick={onClose} aria-label="Close cart bar">×</button>
       </div>
 
@@ -77,7 +82,10 @@ const CartStickyBar = ({ cart, cartCount, cartTotal, membershipFee, onViewCart, 
             </div>
           ) : (
             <button type="button" className="cbar-tile logo" onClick={() => onUploadLogo(last)}>
-              <div><b>Upload Logo</b><small>{usd(last.customFee || 25)}/cover</small></div>
+              <div>
+                <b>Upload Your Logo</b>
+                <small className="cbar-note">Not mandatory / continue to check out &amp; self install.</small>
+              </div>
             </button>
           ))}
 
@@ -93,7 +101,11 @@ const CartStickyBar = ({ cart, cartCount, cartTotal, membershipFee, onViewCart, 
             </div>
           ) : (
             <button type="button" className="cbar-tile install" onClick={() => onInstall(last)}>
-              <div><b>Add<br />Installation</b></div>
+              <div>
+                <b>+ Add Installation</b>
+                <small>Not mandatory</small>
+                <small className="cbar-note">Continue to check out &amp; self install.</small>
+              </div>
             </button>
           ))}
 

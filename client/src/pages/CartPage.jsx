@@ -5,39 +5,7 @@ import { API_BASE_URL } from '../config';
 import { DesignOnShirt } from '../components/Apparel/DesignPreview.jsx';
 import DesignPreviewModal, { canPreviewDesign } from '../components/Apparel/DesignPreviewModal';
 import QuantityDrawer from '../components/Apparel/QuantityDrawer.jsx';
-
-const EmbroideryPreviewModal = ({ item, onClose }) => {
-  const [i, setI] = useState(0);
-  if (!item) return null;
-  const pls = (item.embroidery && item.embroidery.placements) || [];
-  const p = pls[Math.min(i, pls.length - 1)];
-  if (!p) return null;
-  return (
-    <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,.65)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-      <div onClick={(e) => e.stopPropagation()} style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 560, maxHeight: '90vh', overflowY: 'auto' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 20px', borderBottom: '1px solid #e2e8f0' }}>
-          <strong style={{ fontSize: 17 }}>Preview – {item.name}</strong>
-          <button onClick={onClose} aria-label="Close" style={{ border: 'none', background: '#f1f5f9', borderRadius: '50%', width: 32, height: 32, cursor: 'pointer', fontSize: 18 }}>×</button>
-        </div>
-        {pls.length > 1 && (
-          <div style={{ display: 'flex', gap: 8, padding: '12px 20px 0' }}>
-            {pls.map((pl, idx) => (
-              <button key={pl.id} onClick={() => setI(idx)} style={{ padding: '6px 16px', borderRadius: 999, border: `2px solid ${idx === i ? '#3a1fd8' : '#cbd5e1'}`, background: idx === i ? '#f3f0ff' : '#fff', color: idx === i ? '#3a1fd8' : '#0f172a', fontWeight: 600, fontSize: 13, cursor: 'pointer' }}>{pl.label}</button>
-            ))}
-          </div>
-        )}
-        <div style={{ padding: 20, background: '#f8fafc', marginTop: 12 }}>
-          <div style={{ maxWidth: 480, margin: '0 auto' }}>
-            <DesignOnShirt bgImage={p.bgImage} area={p.area} design={p.design} logoSrc={p.logoUrl} />
-          </div>
-        </div>
-        <div style={{ padding: '12px 20px', fontSize: 14 }}>
-          <strong>Embroidery color:</strong> {item.embroidery.threadColor || '—'}
-        </div>
-      </div>
-    </div>
-  );
-};
+import CartCoverItem, { MembershipRow, linePrice } from './CartCoverItem';
 
 const CartPage = () => {
   const navigate = useNavigate();
@@ -52,7 +20,6 @@ const CartPage = () => {
     }
   });
 
-  const [embPreview, setEmbPreview] = useState(null);
   const [targetInvoiceId] = useState(() => {
     try {
       return sessionStorage.getItem('crm_apparel_target_invoice');
@@ -113,22 +80,24 @@ const CartPage = () => {
     });
   };
 
-  const handleEditEmbroidered = (item) => {
-    const emb = item.embroidery;
-    const fee = Number(emb.fee) || 0;
-    const { embroidery, cartItemId, qty, ...rest } = item;
+  const openCover = (item) => navigate(`/sales/crm/seat-covers?id=${item.id}`, { state: { cartItemId: item.cartItemId } });
+
+  const editCover = (item) => {
+    if (!item.embroidery) return openCover(item);
     navigate(`/sales/crm/seat-covers/customize/${item.id}`, {
       state: {
-        // the editor and options pages expect the BASE price, so take the embroidery fee back off
-        product: { ...rest, price: item.price - fee, originalPrice: item.originalPrice ? item.originalPrice - fee : null },
-        returnTo: '/sales/crm/cart',
-        saved: emb,
+        product: item, returnTo: '/sales/crm/cart', saved: item.embroidery,
         initial: { color: item.selectedColor, stitching: item.selectedStitching, pattern: item.selectedPattern },
-        editingCartItemId: item.cartItemId,
-        initialQty: item.qty,
+        editingCartItemId: item.cartItemId, initialQty: item.qty,
       },
     });
   };
+
+  const removeMembership = () => setCart(prev => prev.map(i => {
+    if (!i.member || i.pkgPrice == null) return i;
+    const next = { ...i, member: false, membershipFee: 0 };
+    return { ...next, price: linePrice(next) };
+  }));
 
   const handleSaveApparelQty = (cartItemId, { sizes, total, each, lineTotal, base }) => {
     setCart((prev) => prev.map((it) =>
@@ -249,32 +218,32 @@ const CartPage = () => {
             }
           }
 
-            // Fallback parsing just in case attributes were saved as strings
-            const legacy = parseLegacySpecs(item.covers || item.description || item.specs);
+          // Fallback parsing just in case attributes were saved as strings
+          const legacy = parseLegacySpecs(item.covers || item.description || item.specs);
 
-            return {
-              id: item.id,
-              cartItemId: item.id,
-              name: item.name || 'Unknown Item',
+          return {
+            id: item.id,
+            cartItemId: item.id,
+            name: item.name || 'Unknown Item',
 
-              // ✅ SANITIZED MATH VALUES: No more NaN crashes!
-              price: cleanPrice(item.price),
-              originalPrice: cleanPrice(item.originalPrice || item.price),
-              qty: cleanQty(item.quantity || item.qty),
+            // ✅ SANITIZED MATH VALUES: No more NaN crashes!
+            price: cleanPrice(item.price),
+            originalPrice: cleanPrice(item.originalPrice || item.price),
+            qty: cleanQty(item.quantity || item.qty),
 
-              type: item.type || 'P',
-              image: item.img || item.image || '',
+            type: item.type || 'P',
+            image: item.img || item.image || '',
 
-              // ✅ ROBUST ATTRIBUTES: Checks new format, old format, and legacy strings
-              leatherColor: item.leatherColor || item.selectedColor || legacy.color || '',
-              stitchColor: item.stitchColor || item.selectedStitching || legacy.color || '',
-              pattern: item.pattern || item.selectedPattern || legacy.pattern || '',
+            // ✅ ROBUST ATTRIBUTES: Checks new format, old format, and legacy strings
+            leatherColor: item.leatherColor || item.selectedColor || legacy.color || '',
+            stitchColor: item.stitchColor || item.selectedStitching || legacy.color || '',
+            pattern: item.pattern || item.selectedPattern || legacy.pattern || '',
 
-              covers: item.covers || '-',
-              description: item.description || '',
-              location: item.location || '-',
-            };
-          });
+            covers: item.covers || '-',
+            description: item.description || '',
+            location: item.location || '-',
+          };
+        });
 
         if (normalizedItems.length > 0) setCart(normalizedItems);
 
@@ -425,7 +394,7 @@ const CartPage = () => {
 
   const physicalCount = physicalItems.reduce((total, item) => total + item.qty, 0);
   const physicalTotal = physicalItems.reduce((total, item) => total + (item.price * item.qty), 0);
-  const physicalOriginalTotal = physicalItems.reduce((total, item) => total + ((item.originalPrice || item.price) * item.qty), 0);
+  const physicalOriginalTotal = physicalItems.reduce((t, i) => t + (i.pkgPrice != null ? i.price : (i.originalPrice || i.price)) * i.qty, 0);
   const itemLevelDiscount = physicalOriginalTotal - physicalTotal;
 
   const digitalTotal = digitalItems.reduce((total, item) => total + (item.price * item.qty), 0);
@@ -446,14 +415,17 @@ const CartPage = () => {
   const scheduledDiscountAmount = !isOfferExpired ? (scheduledDiscount?.amount || 0) : 0;
   const totalDiscount = itemLevelDiscount + crmDiscountAmount + scheduledDiscountAmount;
 
-  const totalMRP = physicalOriginalTotal + digitalTotal + (extraCharge?.amount || 0);
+  const hasMember = cart.some(i => i.member);
+  const membershipTotal = hasMember ? 345 : 0;
+  const totalMRP = physicalOriginalTotal + digitalTotal + membershipTotal + (extraCharge?.amount || 0);
   const subtotal = totalMRP - totalDiscount; // Deduct discounts BEFORE Subtotal so UI makes sense
 
   const TAX_RATE = 0.08;
   const tax = physicalTotal * TAX_RATE; // Tax applied to discounted subtotal
   const orderTotal = subtotal + tax + shipping;
-  const embroideryUnits = physicalItems.reduce((n, i) => n + (i.embroidery ? i.qty : 0), 0);
-  const embroideryTotal = physicalItems.reduce((s, i) => s + (i.embroidery ? (Number(i.embroidery.fee) || 0) * i.qty : 0), 0);
+  const sumPerCover = (get) => physicalItems.reduce((s, i) => s + (Number(get(i)) || 0) * (i.coversCount || 1) * i.qty, 0);
+  const embroideryTotal = sumPerCover(i => i.embroidery?.fee);
+  const installTotal = sumPerCover(i => i.installPerCover);
 
   const getDigitalLabel = (item) => {
     if (item.type === 'M') return 'Membership';
@@ -497,8 +469,8 @@ const CartPage = () => {
             <CartIcon size={20} />
           </div>
           <div>
-            <h1 className="brand-name">SeatCover</h1>
-            <span className="brand-sub">Premium Seat Covers</span>
+            <h1 className="brand-name">Global Customs</h1>
+            <span className="brand-sub">Apparel &amp; Seat Covers</span>
           </div>
         </div>
         <div className="secure-badge">
@@ -566,82 +538,15 @@ const CartPage = () => {
                     {/* Checkbox */}
                     <input type="checkbox" className="item-checkbox" defaultChecked />
 
-                    {item.embroidery ? (() => {
-                      const emb = item.embroidery;
-                      const pls = emb.placements || [];
-                      const first = pls[0];
-                      const fee = Number(emb.fee) || 0;
-                      const base = item.price - fee;
-                      const { leather, stitch, pattern } = getSeatAttrs(item);
-                      const id = item.cartItemId || item.id;
-                      return (
-                        <>
-                          <div className="item-img-wrapper" style={{ cursor: 'default', height: 'auto', alignSelf: 'flex-start', overflow: 'hidden', position: 'relative' }}>
-                            {first && first.design && first.area && first.bgImage ? (
-                              <DesignOnShirt bgImage={first.bgImage} area={first.area} design={first.design} logoSrc={first.logoUrl} />
-                            ) : (
-                              <img src={item.image || 'https://placehold.co/300x300/f3f4f6/9ca3af?text=Seat+Cover'} alt={item.name} />
-                            )}
-                            {pls.length > 1 && (
-                              <span style={{ position: 'absolute', left: 6, bottom: 6, background: '#0f172a', color: '#fff', fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 99 }}>{pls.length} placements</span>
-                            )}
-                          </div>
-
-                          <div className="item-info">
-                            <div className="item-top-row">
-                              <div className="item-meta">
-                                <div className="item-title">{item.name}</div>
-                                <div className="item-category">
-                                  {pattern ? `${pattern} Pattern · ` : ''}Premium Seat Cover
-                                </div>
-                                <div className="item-attrs" style={{ display: 'flex', flexDirection: 'column', gap: 2, marginTop: 6, fontSize: 13 }}>
-                                  <span><strong>Option:</strong> {pls.map((p) => p.label).join(' + ')} with Logo</span>
-                                  {leather && <span style={{ textTransform: 'capitalize' }}><strong>Leather:</strong> {leather}</span>}
-                                  {stitch && <span style={{ textTransform: 'capitalize' }}><strong>Stitch:</strong> {stitch}</span>}
-                                  {emb.threadColor && (
-                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                                      <strong>Embroidery:</strong>
-                                      {emb.threadHex && <i style={{ width: 12, height: 12, borderRadius: '50%', background: emb.threadHex, border: '1px solid #cbd5e1', display: 'inline-block' }} />}
-                                      {emb.threadColor}
-                                    </span>
-                                  )}
-                                  <span><strong>Quantity:</strong> {item.qty}</span>
-                                </div>
-                                <div style={{ marginTop: 8, fontSize: 15 }}>
-                                  <strong style={{ fontSize: 18 }}>${base.toFixed(2)}</strong>
-                                  {fee > 0 && <> + ${fee.toFixed(2)} <span style={{ color: '#64748b' }}>(Embroidery)</span></>}
-                                </div>
-                                <div style={{ display: 'inline-block', marginTop: 8, background: '#eeebff', borderRadius: 12, padding: '8px 16px', color: '#3a1fd8', fontWeight: 700 }}>
-                                  Total ({item.qty}): <span style={{ fontSize: 22, fontWeight: 800 }}>${(item.price * item.qty).toFixed(2)}</span>
-                                </div>
-                              </div>
-                            </div>
-
-                            <div className="item-actions-row">
-                              <div className="cart-qty-control">
-                                <button className="qty-btn" onClick={() => handleUpdateQty(id, -1)}>−</button>
-                                <span className="qty-value">{item.qty}</span>
-                                <button className="qty-btn" onClick={() => handleUpdateQty(id, 1)}>+</button>
-                              </div>
-                              <div className="action-links">
-                                <button className="action-btn delete" onClick={() => handleRemoveItem(id)}>
-                                  <TrashIcon size={14} /><span>Delete</span>
-                                </button>
-                                <button className="action-btn" onClick={() => setEmbPreview(item)}>
-                                  <EyeIcon size={14} /><span>Preview</span>
-                                </button>
-                                <button className="action-btn" onClick={() => handleEditEmbroidered(item)}>
-                                  <EditIcon size={14} /><span>Edit design</span>
-                                </button>
-                                <button className="action-btn" onClick={() => navigate('/sales/crm/all')}>
-                                  <SearchIcon size={14} /><span>Shop More</span>
-                                </button>
-                              </div>
-                            </div>
-                          </div>
-                        </>
-                      );
-                    })() : item.isCustomApparel ? (
+                    {(item.embroidery || item.pkgPrice != null) ? (
+                      <CartCoverItem
+                        item={item}
+                        onQty={(d) => handleUpdateQty(item.cartItemId, d)}
+                        onRemove={() => handleRemoveItem(item.cartItemId)}
+                        onEdit={() => editCover(item)}
+                        onOpen={() => openCover(item)}
+                      />
+                    ) : item.isCustomApparel ? (
                       <>
                         {/* Image */}
                         <div className="item-img-wrapper" style={{ cursor: 'default', height: 'auto', alignSelf: 'flex-start', overflow: 'hidden' }}>
@@ -828,6 +733,8 @@ const CartPage = () => {
                     )}
                   </div>
                 ))}
+                {hasMember && <MembershipRow fee={membershipTotal} onRemove={removeMembership} />}
+
 
                 {/* ── DIGITAL ITEMS (Listings & Memberships) ── */}
                 {digitalItems.map((item, idx) => {
@@ -986,15 +893,16 @@ const CartPage = () => {
 
                 <div className="summary-row">
                   <span>Subtotal</span>
-                  <span>${(physicalTotal + digitalTotal + (extraCharge?.amount || 0)).toFixed(2)}</span>
+                  <span>${(physicalTotal + digitalTotal + membershipTotal + (extraCharge?.amount || 0)).toFixed(2)}</span>
                 </div>
 
-                {embroideryTotal > 0 && (
-                  <div className="summary-row" style={{ color: '#64748b', fontSize: 13 }}>
-                    <span>Incl. embroidery (Logo ×{embroideryUnits})</span>
-                    <span>${embroideryTotal.toFixed(2)}</span>
-                  </div>
-                )}
+                {[['Incl. embroidery', embroideryTotal], ['Incl. installation', installTotal], ['Incl. membership', membershipTotal]]
+                  .filter(([, v]) => v > 0)
+                  .map(([label, v]) => (
+                    <div className="summary-row" key={label} style={{ fontSize: 13 }}>
+                      <span>{label}</span><span>${v.toFixed(2)}</span>
+                    </div>
+                  ))}
 
                 <div className="summary-row">
                   <span>Shipping</span>
@@ -1085,12 +993,6 @@ const CartPage = () => {
         item={previewItem}
         onClose={() => setPreviewItem(null)}
         onEdit={previewItem ? () => { const it = previewItem; setPreviewItem(null); handleEditApparel(it); } : undefined}
-      />
-
-
-      <EmbroideryPreviewModal
-        key={embPreview ? embPreview.cartItemId : 'none'}
-        item={embPreview} onClose={() => setEmbPreview(null)}
       />
 
     </div>

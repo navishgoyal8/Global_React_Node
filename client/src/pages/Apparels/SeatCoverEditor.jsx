@@ -284,6 +284,19 @@ export default function SeatCoverEditor() {
   const packCount = editing?.coversCount > 1 ? editing.coversCount : 0;
   const count = packCount ? packCount * editing.qty : qty;
 
+  // ---- price summary (shown at the top) ----
+  const isMember = editing ? !!editing.member : !!read(sessionStorage, `pd_sel_${product.id}`, {}).member;
+  const singlePkg = product.packages?.find((p) => p.id === 'single');
+  const listPrice = singlePkg?.price ?? product.price;
+  const listMember = singlePkg?.memberPrice ?? Math.max(0, listPrice - 6);
+  const pkgUnit = editing ? (editing.member && editing.pkgMemberPrice != null ? editing.pkgMemberPrice : editing.pkgPrice) : 0;
+  const coverEach = editing ? pkgUnit / (editing.coversCount || 1) : (isMember ? listMember : listPrice);
+  const seatTotal = coverEach * count;
+  const installTotal = (editing?.installPerCover || 0) * count;
+  const embTotal = fee * count;
+  const grandTotal = seatTotal + installTotal + embTotal;
+  const money = (v) => `$${(Math.round(v * 100) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+
   // zoom: fill the stage like a photo, while keeping the print area visible
   const W = WORLD_H * aspect;
   const view = item.mode === 'text' ? region : area;
@@ -364,7 +377,10 @@ export default function SeatCoverEditor() {
       }
       localStorage.setItem('seatcover_cart', JSON.stringify(next));
       localStorage.removeItem(draftKey);
-      navigate('/sales/crm/cart');
+      const cartItemId = editing ? editingCartItemId : next[next.length - 1].cartItemId;
+      const target = state.returnTo || (editing ? '/sales/crm/cart' : returnTo);
+      setBusy('');
+      navigate(target, { replace: true, state: { cartItemId } });
     } catch (err) {
       alert(err?.message || 'Could not add to cart. Please try again.');
       setBusy('');
@@ -376,21 +392,39 @@ export default function SeatCoverEditor() {
   return (
     <div className="sce">
       <style>{CSS}</style>
-      <header>
+           <header>
         <button className="back" onClick={close} aria-label="Back">←</button>
         <div className="title"><b>{product.name}</b><span>Editing {area.label}</span></div>
-        <strong>${base === fee ? base : fee} × {count}: ${fee * count}</strong>
         <button className="x" onClick={close} aria-label="Close">✕</button>
       </header>
 
-      <div className="buy">
-        <div className="rate">Embroidery <em>${fee}/{area.label.toLowerCase()}</em></div>
-        <div className="sce-qty">
-          <button onClick={() => setQty(Math.max(1, qty - 1))} disabled={!!packCount} aria-label="Less">−</button>
-          <input value={count} inputMode="numeric" disabled={!!packCount} aria-label="Quantity" onChange={(e) => setQty(clamp(parseInt(e.target.value, 10) || 1, 1, 999))} />
-          <button onClick={() => setQty(Math.min(999, qty + 1))} disabled={!!packCount} aria-label="More">+</button>
+      <div className="buybar">
+        <div className="sum" aria-label="Price summary">
+          <svg className="sum-ic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M3 4h2l2.4 11h10.2L20 7H6.2" /><circle cx="9" cy="19.5" r="1.4" /><circle cx="17" cy="19.5" r="1.4" />
+          </svg>
+          <dl>
+            <div><dt>Seat Covers</dt><dd>{money(coverEach)} × {count} = <b>{money(seatTotal)}</b></dd></div>
+            {installTotal > 0 && <div><dt>Installation</dt><dd><b>{money(installTotal)}</b></dd></div>}
+            <div><dt>Embroidery</dt><dd>{money(fee)} × {count} = <b>{money(embTotal)}</b></dd></div>
+          </dl>
+          <div className="sum-total"><span>Total</span><strong>{money(grandTotal)}</strong></div>
         </div>
-        <button className="add" onClick={add} disabled={!!busy}>{busy ? '…' : editing ? 'Save' : 'Add'}</button>
+
+        <div className="buy">
+          <div className="rate">Embroidery <em>${fee}/{area.label.toLowerCase()}</em></div>
+          <div className="sce-qty">
+            <button onClick={() => setQty(Math.max(1, qty - 1))} disabled={!!packCount} aria-label="Less">−</button>
+            <input value={count} inputMode="numeric" disabled={!!packCount} aria-label="Quantity" onChange={(e) => setQty(clamp(parseInt(e.target.value, 10) || 1, 1, 999))} />
+            <button onClick={() => setQty(Math.min(999, qty + 1))} disabled={!!packCount} aria-label="More">+</button>
+          </div>
+          <button className="add" onClick={add} disabled={!!busy}>{busy ? '…' : editing ? 'Save' : 'Add'}</button>
+        </div>
+
+        <p className="incl">
+          <i aria-hidden="true">i</i>
+          <span>Increasing embroidery quantity automatically adds more seat covers as well.</span>
+        </p>
       </div>
 
       <main ref={stageRef}>
@@ -519,9 +553,7 @@ const CSS = `
 .sce .title { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .sce .title b { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sce .title span { font-size: 12px; color: #6b7280; }
-.sce header strong { padding: 8px 12px; border-radius: 12px; background: #ebe7ff; color: #3a1fd8; font-size: 15px; white-space: nowrap; }
 .sce .x { border: 0; border-left: 1px solid #e2e8f0; background: none; color: #e11d2e; font-size: 22px; padding: 4px 2px 4px 10px; }
-.sce .buy { display: flex; gap: 6px; padding: 10px 12px; }
 .sce .buy > * { height: 42px; border-radius: 12px; }
 .sce .rate { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 4px; border: 1px solid #d5d7e0; font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; }
 .sce .rate em { font-style: normal; color: #3a1fd8; }
@@ -626,6 +658,52 @@ const CSS = `
 .sce .up, .sce .zoom button { font-size: 14px; font-weight: 600; }
 .sce .modes label { font-size: 13.5px; font-weight: 500; }
 .sce .ft { font-family: inherit; }
+
+.sce .incl i { flex: none; display: grid; place-items: center; width: 16px; height: 16px; margin-top: 1px; border-radius: 50%; background: #3a1fd8; color: #fff; font-size: 11px; font-style: normal; font-weight: 700; }
+.sce .incl span { min-width: 0; }
+
+/* ----- compact top area: price summary + buy row ----- */
+.sce .buybar { display: grid; gap: 8px; padding: 8px 12px 10px; border-bottom: 1px solid #e8e8ee; background: #fff; }
+.sce .sum { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 10px; padding: 8px 12px; border: 1px solid #e3e5ee; border-radius: 14px; background: #fff; box-shadow: 0 2px 10px rgba(20,24,60,.06); }
+.sce .sum-ic { color: #3a1fd8; padding-right: 10px; border-right: 1px solid #e3e5ee; box-sizing: content-box; }
+.sce .sum dl { margin: 0; display: grid; gap: 2px; min-width: 0; }
+.sce .sum dl > div { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; line-height: 1.4; }
+.sce .sum dt { color: #4b5170; font-weight: 500; white-space: nowrap; }
+.sce .sum dd { margin: 0; color: #0b1230; font-weight: 500; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.sce .sum dd b { color: #3a1fd8; font-weight: 700; }
+.sce .sum-total { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; margin-top: 6px; padding-top: 6px; border-top: 1px dashed #d5d7e0; font-size: 13px; font-weight: 600; }
+.sce .sum-total strong { padding: 3px 12px; border-radius: 999px; background: #ebe7ff; color: #3a1fd8; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.sce .buy { display: flex; gap: 6px; padding: 0; }
+.sce .buy > * { height: 40px; border-radius: 12px; }
+.sce .rate { font-size: 12.5px; padding: 0 6px; }
+.sce .sce-qty { width: 108px; }
+.sce .sce-qty button { width: 32px; }
+.sce .add { min-width: 68px; }
+
+.sce .incl { display: flex; align-items: center; gap: 8px; margin: 0; padding: 6px 10px; border-radius: 10px; background: #f3f1ff; color: #4b5170; font-size: 11.5px; line-height: 1.35; }
+.sce .incl i { flex: none; display: grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; background: #3a1fd8; color: #fff; font-size: 10px; font-style: normal; font-weight: 700; }
+
+/* short screens (landscape phones, small laptops): give the photo more room */
+@media (max-height: 700px) {
+  .sce .buybar { gap: 6px; padding: 6px 12px 8px; }
+  .sce .sum { padding: 6px 10px; }
+  .sce .sum dl > div { font-size: 12px; }
+  .sce .sum-total { margin-top: 4px; padding-top: 4px; }
+  .sce .sum-total strong { font-size: 14px; padding: 2px 10px; }
+  .sce .incl { display: none; }
+}
+/* very narrow phones */
+@media (max-width: 370px) {
+  .sce .sum dl > div { font-size: 11.5px; }
+  .sce .sum-ic { display: none; }
+  .sce .sum { grid-template-columns: minmax(0, 1fr); }
+}
+@media (min-width: 900px) {
+  .sce .buybar { border-bottom: 0; padding: 12px 16px 8px; }
+  .sce .sum dl > div { font-size: 13px; }
+}
+
 @media (max-width: 370px) {
   .sce .rate { font-size: 11px; }
   .sce header strong { font-size: 12px; padding: 6px 8px; }
@@ -638,7 +716,7 @@ const CSS = `
   .sce { grid-template-columns: minmax(0, 1fr) 400px; grid-template-rows: auto auto minmax(0, 1fr); }
   .sce header { grid-column: 1 / -1; }
   .sce main { grid-column: 1; grid-row: 2 / 4; }
-  .sce .buy { grid-column: 2; grid-row: 2; }
+  .sce .buybar { grid-column: 2; grid-row: 2; }
   .sce section { grid-column: 2; grid-row: 3; overflow-y: auto; }
 }
 `;

@@ -1,5 +1,6 @@
 import React from 'react';
-import { API_BASE_URL } from '../../config';
+import { compressImage } from '../../utils/compressImage';
+import { uploadLogo } from '../../utils/uploadLogo';
 
 // TODO: replace these lists with your real vendor / brand data (API or DB).
 const VEHICLE_TYPES = ['Bus', 'Van', 'Sprinter', 'Truck', 'Trailer', 'Limo', 'SUV', 'Sedan'];
@@ -79,6 +80,7 @@ const Options = ({ list }) => list.map((o) => <option key={o}>{o}</option>);
 const VehicleWrapPicker = ({ cartItems, onChange, locked, lockReason }) => {
   const [open, setOpen] = React.useState(true);
   const [uploading, setUploading] = React.useState(null); // `${itemId}:${sideId}` | `${itemId}:full`
+  const [status, setStatus] = React.useState('');
   const wraps = cartItems.filter((i) => i.type === 'B');
 
   // always read the latest cart after an async upload finishes
@@ -92,22 +94,19 @@ const VehicleWrapPicker = ({ cartItems, onChange, locked, lockReason }) => {
   const removeWrap = (id) => onChange(cartItems.filter((i) => i.id !== id));
   const update = (id, patch) => onChange(cartRef.current.map((i) => (i.id === id ? buildItem({ ...i.wrap, ...patch }, i.id) : i)));
 
-  const uploadFile = async (file) => {
-    const fd = new FormData();
-    fd.append('file', file);
-    const res = await fetch(`${API_BASE_URL}/uploads/apparel-logo?kind=wrap`, { method: 'POST', body: fd });
-    const json = await res.json();
-    if (!res.ok || !json.success) throw new Error(json.message || 'Upload failed');
-    return json.url;
-  };
 
   // sideId = null -> full-vehicle design, otherwise the design for that side
   const pickImage = async (itemId, sideId, file) => {
     if (!file) return;
+    if (file.size > 25 * 1024 * 1024) { alert('❌ Image must be under 25MB.'); return; }
     const key = `${itemId}:${sideId ?? 'full'}`;
     setUploading(key);
+    setStatus('Preparing…');
     try {
-      const url = await uploadFile(file);
+      const small = await compressImage(file);   // shrinks big images in the browser first
+      if (small.size > 8 * 1024 * 1024) throw new Error('Image is still over 8MB. Please use a smaller file.');
+      setStatus('Uploading… 0%');
+      const url = await uploadLogo(small, (p) => setStatus(`Uploading… ${p}%`), 'wrap');
       if (sideId == null) {
         update(itemId, { imageUrl: url });
       } else {
@@ -119,6 +118,7 @@ const VehicleWrapPicker = ({ cartItems, onChange, locked, lockReason }) => {
       alert(`❌ ${e.message}`);
     } finally {
       setUploading(null);
+      setStatus('');
     }
   };
 
@@ -193,18 +193,18 @@ const VehicleWrapPicker = ({ cartItems, onChange, locked, lockReason }) => {
                             <img src={s.imageUrl} alt={`${s.name || 'Side'} design`} />
                           </a>
                         ) : (
-                          <span className="vw-muted">{busy ? 'Uploading…' : `No design for ${s.name || 'this side'}`}</span>
+                          <span className="vw-muted">{busy ? status : `No design for ${s.name || 'this side'}`}</span>
                         )}
                         {s.imageUrl && (
                           <a className="vw-btn blue" href={s.imageUrl} target="_blank" rel="noreferrer">👁 View</a>
                         )}
                         <label className={`vw-btn blue push${busy ? ' is-busy' : ''}`}>
-                          {busy ? 'Uploading…' : s.imageUrl ? 'Change design' : 'Upload design'}
+                          {busy ? status : s.imageUrl ? 'Change design' : 'Upload design'}
                           <input
                             type="file"
                             accept="image/*"
                             hidden
-                            disabled={busy}
+                            disabled={uploading !== null}
                             onChange={(e) => { pickImage(item.id, s.id, e.target.files[0]); e.target.value = ''; }}
                           />
                         </label>
@@ -276,9 +276,9 @@ const VehicleWrapPicker = ({ cartItems, onChange, locked, lockReason }) => {
                 {w.imageUrl && (
                   <a className="vw-btn blue" href={w.imageUrl} target="_blank" rel="noreferrer">👁 View</a>
                 )}
-                <label className="vw-btn blue push">
-                  {uploading === `${item.id}:full` ? 'Uploading…' : w.imageUrl ? 'Change full design' : 'Upload full design'}
-                  <input type="file" accept="image/*" hidden onChange={(e) => { pickImage(item.id, null, e.target.files[0]); e.target.value = ''; }} />
+                <label className={`vw-btn blue push${uploading === `${item.id}:full` ? ' is-busy' : ''}`}>
+                  {uploading === `${item.id}:full` ? status : w.imageUrl ? 'Change full design' : 'Upload full design'}
+                  <input type="file" accept="image/*" hidden disabled={uploading !== null} onChange={(e) => { pickImage(item.id, null, e.target.files[0]); e.target.value = ''; }} />
                 </label>
                 {w.imageUrl && <button type="button" className="vw-btn red" onClick={() => update(item.id, { imageUrl: '' })}><Trash /> Remove</button>}
               </div>
@@ -308,7 +308,7 @@ const CSS = `
 .vw-btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid; font-size: 12.5px; font-weight: 700; cursor: pointer; }
 .vw-btn.red { background: #fef2f2; border-color: #fecaca; color: #dc2626; }
 .vw-btn.blue { background: #eff6ff; border-color: #bfdbfe; color: #1d4ed8; }
-.vw-btn.is-busy { opacity: .6; pointer-events: none; }
+.vw-btn.is-busy { opacity: .6; pointer-events: none; min-width: 112px; }
 .vw a.vw-btn { text-decoration: none; }
 .vw input:not([type=radio]):not([type=file]):disabled, .vw select:disabled { background: #f3f4f6; color: #9ca3af; border-color: #e5e7eb; cursor: not-allowed; }
 .vw-f.off > span { color: #9ca3af; }

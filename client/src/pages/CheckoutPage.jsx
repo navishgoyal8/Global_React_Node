@@ -4,6 +4,7 @@ import { API_BASE_URL } from '../config';
 import { DesignOnShirt } from '../components/Apparel/DesignPreview';
 import './CheckoutPage.css';
 import DesignPreviewModal, { canPreviewDesign } from '../components/Apparel/DesignPreviewModal';
+import CartCoverItem from './CartCoverItem';
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
 
@@ -71,8 +72,11 @@ const CheckoutPage = () => {
   // Physical Totals
   const physicalCount = physicalItems.reduce((total, item) => total + item.qty, 0);
   const useShipping = sameAsShipping && physicalCount > 0;
-  const physicalOriginalTotal = physicalItems.reduce((total, item) => total + ((item.originalPrice || item.price) * item.qty), 0);
-  const physicalSubtotal = physicalItems.reduce((total, item) => total + (item.price * item.qty), 0);
+  const physicalOriginalTotal = physicalItems.reduce((t, i) => t + (i.pkgPrice != null ? i.price : (i.originalPrice || i.price)) * i.qty, 0);
+  const sumPerCover = (get) => physicalItems.reduce((s, i) => s + (Number(get(i)) || 0) * (i.coversCount || 1) * i.qty, 0);
+  const embroideryTotal = sumPerCover(i => i.embroidery?.fee);
+  const installTotal = sumPerCover(i => i.installPerCover);
+  const membershipTotal = cart.some(i => i.member) ? 345 : 0; const physicalSubtotal = physicalItems.reduce((total, item) => total + (item.price * item.qty), 0);
 
   // Digital Totals
   const digitalSubtotal = digitalItems.reduce((total, item) => total + (item.price * item.qty), 0);
@@ -100,7 +104,7 @@ const CheckoutPage = () => {
 
   // Grand Total = Physical + Tax + Shipping + Digital - CRM Discounts
   const additionalDiscounts = crmDiscountAmount + scheduledDiscountAmount;
-  const orderTotal = Math.max(0, discountedPhysicalSubtotal + tax + shipping + digitalSubtotal - additionalDiscounts);
+  const orderTotal = Math.max(0, discountedPhysicalSubtotal + tax + shipping + digitalSubtotal + membershipTotal - additionalDiscounts);
 
   const handleApplyPromo = () => {
     if (promoCode.trim().toLowerCase() === 'save10') setPromoApplied(true);
@@ -235,8 +239,6 @@ const CheckoutPage = () => {
     s.onload = init;
     document.head.appendChild(s);
   }, [showLogin, loginStep]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Validation before opening Modal
 
   // Validation before opening Modal
   const handlePayClick = () => {
@@ -407,8 +409,8 @@ const CheckoutPage = () => {
         <div className="co-brand" onClick={() => navigate('/sales/crm/seat-covers')}>
           <div className="co-brand-icon"><CartIcon size={20} /></div>
           <div>
-            <p className="co-brand-name">SeatCover</p>
-            <p className="co-brand-sub">Premium Seat Covers</p>
+            <p className="co-brand-name">Global Customs</p>
+            <p className="co-brand-sub">Apparel &amp; Seat Covers</p>
           </div>
         </div>
         <div className="co-secure"><LockIcon size={15} /><span>Secure Checkout</span></div>
@@ -464,16 +466,16 @@ const CheckoutPage = () => {
                   background: '#f8fafc',
                   border: '1px solid #bfdbfe',
                   borderRadius: '12px',
-                  padding: '16px',
-                  margin: '0 20px 20px',
+                  padding: '12px 14px',
+                  margin: '12px 0 4px',
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '14px'
+                  gap: '12px'
                 }}>
-                  <span style={{ fontSize: '24px' }}>📋</span>
+                  <span style={{ fontSize: '22px' }}>📋</span>
                   <div>
-                    <div style={{ fontWeight: 700, color: '#1e40af', fontSize: '15px' }}>Memberships & Listings</div>
-                    <div style={{ color: '#3b82f6', fontSize: '13px', marginTop: '2px' }}>
+                    <div style={{ fontWeight: 700, color: '#1e40af', fontSize: '14px' }}>Memberships & Listings</div>
+                    <div style={{ color: '#3b82f6', fontSize: '12.5px', marginTop: '2px' }}>
                       ${digitalSubtotal.toFixed(2)} will be added to your order total
                     </div>
                   </div>
@@ -483,10 +485,14 @@ const CheckoutPage = () => {
               {cart.length === 0 ? (
                 <div className="co-empty">
                   <p>Your cart is empty.</p>
-                  <button className="co-btn-outline" onClick={() => navigate('/sales/crm/seat-covers')}>Continue Shopping</button>
+                  <button className="co-btn-outline" style={{ marginTop: 12 }} onClick={() => navigate('/sales/crm/seat-covers')}>Continue Shopping</button>
                 </div>
               ) : (
-                physicalItems.map(item => (
+                physicalItems.map(item => (item.embroidery || item.pkgPrice != null) ? (
+                  <div className="co-item" key={item.cartItemId}>
+                    <CartCoverItem item={item} readOnly />
+                  </div>
+                ) : (
                   <div className="co-item" key={item.cartItemId || item.id}>
                     {item.isCustomApparel && item.apparel?.design && item.apparel?.area && (item.apparel.bgImage || item.image) ? (
                       <div className="co-item-img" style={{ height: 'auto', aspectRatio: 'auto', overflow: 'hidden', alignSelf: 'flex-start', background: '#f1f5f9' }}>
@@ -527,7 +533,7 @@ const CheckoutPage = () => {
                               </div>
 
                               {canPreviewDesign(item) && (
-                                <button type="button" className="co-edit-link" style={{ marginTop: 8, display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => setPreviewItem(item)}>
+                                <button type="button" className="co-edit-link" style={{ marginTop: 6, padding: '4px 0', display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => setPreviewItem(item)}>
                                   <EyeIcon /> Preview design
                                 </button>
                               )}
@@ -561,8 +567,19 @@ const CheckoutPage = () => {
                 ))
               )}
 
+              {membershipTotal > 0 && (
+                <div className="co-item" style={{ alignItems: 'center' }}>
+                  <span aria-hidden="true" style={{ flex: 'none', width: 36, height: 36, display: 'grid', placeItems: 'center', borderRadius: 10, background: '#eef2ff', color: '#3b28cc', fontSize: 18 }}>♛</span>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <p className="co-item-name">Annual membership</p>
+                    <p className="co-item-cat" style={{ marginBottom: 0 }}>Member pricing applied to your seat covers</p>
+                  </div>
+                  <span className="co-new-price">${membershipTotal.toFixed(2)}</span>
+                </div>
+              )}
+
               {cart.length > 0 && (
-                <button className="co-order-note">
+                <button type="button" className="co-order-note">
                   <EditIcon /> Add order note (optional)
                 </button>
               )}
@@ -574,12 +591,12 @@ const CheckoutPage = () => {
               <div className="co-card">
                 <h3 className="co-section-title">Contact Information <span className="co-req">*</span></h3>
                 {loggedInUser ? (
-                  <p style={{ fontSize: '13px', color: '#166534', marginBottom: '16px' }}>
+                  <p style={{ fontSize: '13px', color: '#166534', marginBottom: '12px' }}>
                     ✓ Logged in as <strong>{loggedInUser.email || loggedInUser.phone}</strong>{' '}
                     <button type="button" onClick={() => setLoggedInUser(null)} style={{ background: 'none', border: 'none', color: '#3b28cc', cursor: 'pointer', fontWeight: 600 }}>Not you?</button>
                   </p>
                 ) : (
-                  <p style={{ fontSize: '13px', color: '#64748b', marginBottom: '16px' }}>
+                  <p style={{ fontSize: '13px', color: '#64748b', marginBottom: '12px' }}>
                     We'll use this to send your order updates. Already have an account?{' '}
                     <button type="button" onClick={openLogin} style={{ background: 'none', border: 'none', padding: 0, color: '#3b28cc', cursor: 'pointer', fontWeight: 700, textDecoration: 'underline', fontSize: 'inherit' }}>
                       Log in with existing account
@@ -589,20 +606,20 @@ const CheckoutPage = () => {
                 <div className="co-form-row">
                   <div className="co-form-group">
                     <label className="co-label">First Name</label>
-                    <input type="text" name="firstName" className="co-input co-input-plain" placeholder="First name" value={formData.firstName} onChange={handleInputChange} />
+                    <input type="text" name="firstName" className="co-input co-input-plain" placeholder="First name" value={formData.firstName} onChange={handleInputChange} autoComplete="given-name" />
                   </div>
                   <div className="co-form-group">
                     <label className="co-label">Last Name</label>
-                    <input type="text" name="lastName" className="co-input co-input-plain" placeholder="Last name" value={formData.lastName} onChange={handleInputChange} />
+                    <input type="text" name="lastName" className="co-input co-input-plain" placeholder="Last name" value={formData.lastName} onChange={handleInputChange} autoComplete="family-name" />
                   </div>
                 </div>
 
-                <div className="co-form-row">
+                <div className="co-form-row" style={{ marginBottom: 0 }}>
                   <div className="co-form-group">
                     <label className="co-label">Email Address</label>
                     <div className="co-input-wrap">
                       <MailIcon className="co-input-icon" />
-                      <input type="email" name="email" className="co-input" placeholder="Enter your email" value={formData.email} onChange={handleInputChange} />
+                      <input type="email" name="email" className="co-input" placeholder="Enter your email" value={formData.email} onChange={handleInputChange} autoComplete="email" />
                       {formData.email && <CheckCircleIcon className="co-check-icon" />}
                     </div>
                   </div>
@@ -610,7 +627,7 @@ const CheckoutPage = () => {
                     <label className="co-label">Phone Number</label>
                     <div className="co-input-wrap">
                       <PhoneIcon className="co-input-icon" />
-                      <input type="tel" name="phone" className="co-input" placeholder="e.g. +1 234 567 8900" value={formData.phone} onChange={handleInputChange} />
+                      <input type="tel" name="phone" className="co-input" placeholder="e.g. +1 234 567 8900" value={formData.phone} onChange={handleInputChange} autoComplete="tel" />
                       {formData.phone && <CheckCircleIcon className="co-check-icon" />}
                     </div>
                   </div>
@@ -621,40 +638,43 @@ const CheckoutPage = () => {
               {physicalCount > 0 && (
                 <div className="co-card">
                   <h3 className="co-section-title">Shipping Address <span className="co-req">*</span></h3>
-                  <div className="co-form-group" style={{ marginBottom: 14 }}>
-                    <label className="co-label">Address Type</label>
-                    <div className="co-input-wrap">
-                      <MapPinIcon className="co-input-icon" />
-                      <select name="addressType" className="co-input co-select" value={formData.addressType} onChange={handleInputChange}>
-                        <option value="Home">Home</option>
-                        <option value="Work">Work</option>
-                        <option value="Other">Other</option>
-                      </select>
+
+                  <div className="co-form-row co-row-addr">
+                    <div className="co-form-group">
+                      <label className="co-label">Type</label>
+                      <div className="co-input-wrap">
+                        <MapPinIcon className="co-input-icon" />
+                        <select name="addressType" className="co-input co-select" value={formData.addressType} onChange={handleInputChange}>
+                          <option value="Home">Home</option>
+                          <option value="Work">Work</option>
+                          <option value="Other">Other</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div className="co-form-group">
+                      <label className="co-label">Street Address <span className="co-req">*</span></label>
+                      <div className="co-input-wrap">
+                        <input type="text" name="address" className="co-input co-input-plain" placeholder="Enter street address" value={formData.address} onChange={handleInputChange} autoComplete="address-line1" />
+                      </div>
                     </div>
                   </div>
-                  <div className="co-form-group" style={{ marginBottom: 14 }}>
-                    <label className="co-label">Street Address <span className="co-req">*</span></label>
-                    <div className="co-input-wrap">
-                      <MapPinIcon className="co-input-icon" style={{ color: 'var(--co-primary)' }} />
-                      <input type="text" name="address" className="co-input" placeholder="Enter street address" value={formData.address} onChange={handleInputChange} />
-                      {formData.address && <CheckCircleIcon className="co-check-icon" />}
-                    </div>
-                  </div>
-                  <div className="co-form-row">
+
+                  <div className="co-form-row co-row-3">
                     <div className="co-form-group">
                       <label className="co-label">City <span className="co-req">*</span></label>
-                      <input type="text" name="city" className="co-input co-input-plain" placeholder="City" value={formData.city} onChange={handleInputChange} />
+                      <input type="text" name="city" className="co-input co-input-plain" placeholder="City" value={formData.city} onChange={handleInputChange} autoComplete="address-level2" />
                     </div>
                     <div className="co-form-group">
                       <label className="co-label">State <span className="co-req">*</span></label>
-                      <input type="text" name="state" className="co-input co-input-plain" placeholder="State / Province" value={formData.state} onChange={handleInputChange} />
+                      <input type="text" name="state" className="co-input co-input-plain" placeholder="State / Province" value={formData.state} onChange={handleInputChange} autoComplete="address-level1" />
                     </div>
                     <div className="co-form-group">
                       <label className="co-label">ZIP Code <span className="co-req">*</span></label>
-                      <input type="text" name="zip" className="co-input co-input-plain" placeholder="Postal Code" value={formData.zip} onChange={handleInputChange} />
+                      <input type="text" name="zip" className="co-input co-input-plain" placeholder="Postal Code" value={formData.zip} onChange={handleInputChange} autoComplete="postal-code" />
                     </div>
                   </div>
-                  <button className="co-add-line">+ Add apartment, suite, etc. (optional)</button>
+
+                  <button type="button" className="co-add-line">+ Add apartment, suite, etc. <span>(optional)</span></button>
                 </div>
               )}
 
@@ -669,9 +689,8 @@ const CheckoutPage = () => {
                 >
                   <label className="co-radio-label">
                     <input type="radio" name="payment" checked={paymentMethod === 'apple'} onChange={() => setPaymentMethod('apple')} />
-                    Apple Pay
+                    <AppleIcon /> Apple Pay
                   </label>
-                  <span className="co-pay-brand apple">Pay</span>
                 </div>
 
                 {/* 2. PayPal */}
@@ -681,9 +700,8 @@ const CheckoutPage = () => {
                 >
                   <label className="co-radio-label">
                     <input type="radio" name="payment" checked={paymentMethod === 'paypal'} onChange={() => setPaymentMethod('paypal')} />
-                    PayPal
+                    <span className="co-pp" aria-hidden="true">P</span> PayPal
                   </label>
-                  <span className="co-pay-brand paypal">PayPal</span>
                 </div>
 
                 {/* 3. Credit / Debit Card */}
@@ -694,7 +712,7 @@ const CheckoutPage = () => {
                   <div className="co-pay-option-header">
                     <label className="co-radio-label">
                       <input type="radio" name="payment" checked={paymentMethod === 'card'} onChange={() => setPaymentMethod('card')} />
-                      Credit / Debit Card
+                      <CreditCardIcon className="co-pay-ic" /> Credit / Debit Card
                     </label>
                     <div className="co-card-logos">
                       <img src="https://upload.wikimedia.org/wikipedia/commons/4/41/Visa_Logo.png" alt="Visa" />
@@ -762,10 +780,10 @@ const CheckoutPage = () => {
                           <input type="text" name="cardName" className="co-input co-input-plain" placeholder="Name on card" value={formData.cardName} onChange={handleInputChange} autoComplete="cc-name" />
                         </div>
                       </div>
-                      <h4 style={{ fontSize: '13px', margin: '15px 0 10px' }}>Billing Address</h4>
+                      <h4>Billing Address</h4>
 
                       {physicalCount > 0 && (
-                        <label className="co-save-card" style={{ marginBottom: 10 }}>
+                        <label className="co-save-card">
                           <input type="checkbox" checked={sameAsShipping} onChange={e => setSameAsShipping(e.target.checked)} />
                           Same as shipping address
                         </label>
@@ -773,8 +791,7 @@ const CheckoutPage = () => {
 
                       {!useShipping && (<>
 
-
-                        <div className="co-form-group" style={{ marginBottom: '10px' }}>
+                        <div className="co-form-group">
                           <input
                             type="text"
                             name="billingAddress"
@@ -785,7 +802,7 @@ const CheckoutPage = () => {
                             autoComplete="billing address-line1"
                           />
                         </div>
-                        <div className="co-form-row">
+                        <div className="co-form-row co-row-3">
                           <div className="co-form-group">
                             <input
                               type="text"
@@ -849,6 +866,16 @@ const CheckoutPage = () => {
                     <span>${physicalOriginalTotal.toFixed(2)}</span>
                   </div>
                 )}
+
+                {[['Incl. embroidery', embroideryTotal], ['Incl. installation', installTotal]]
+                  .filter(([, v]) => v > 0)
+                  .map(([label, v]) => (
+                    <div className="co-srow co-srow--muted" key={label}><span>{label}</span><span>${v.toFixed(2)}</span></div>
+                  ))}
+                {membershipTotal > 0 && (
+                  <div className="co-srow"><span>Annual membership</span><span>${membershipTotal.toFixed(2)}</span></div>
+                )}
+
                 {itemDiscount > 0 && (
                   <div className="co-srow co-srow--green">
                     <span>Item Discount</span>
@@ -890,7 +917,7 @@ const CheckoutPage = () => {
                   </div>
                 )}
                 {digitalSubtotal > 0 && (
-                  <div className="co-srow" style={{ color: '#1e40af', fontWeight: 600, borderTop: '1px dashed #e2e8f0', paddingTop: '10px', marginTop: '6px' }}>
+                  <div className="co-srow" style={{ color: '#1e40af', fontWeight: 600, borderTop: '1px dashed #e2e8f0', paddingTop: '8px', marginTop: '4px' }}>
                     <span>Memberships & Listings</span>
                     <span>${digitalSubtotal.toFixed(2)}</span>
                   </div>
@@ -923,33 +950,36 @@ const CheckoutPage = () => {
               <p className="co-secure-note"><LockIcon size={13} /> Secured with SSL encryption</p>
             </div>
 
-            <div className="co-card co-promo-card">
-              <h4 className="co-promo-title">Have a promo code?</h4>
-              {promoApplied ? (
-                <div className="co-promo-success">
-                  <CheckIcon size={16} /> Code <strong>SAVE10</strong> applied — 10% off!
-                  <button onClick={() => { setPromoApplied(false); setPromoCode(''); }}>Remove</button>
-                </div>
-              ) : (
-                <div className="co-promo-row">
-                  <input
-                    type="text"
-                    className="co-promo-input"
-                    placeholder='Try "SAVE10"'
-                    value={promoCode}
-                    onChange={e => setPromoCode(e.target.value)}
-                    onKeyDown={e => e.key === 'Enter' && handleApplyPromo()}
-                  />
-                  <button className="co-btn-outline" onClick={handleApplyPromo}>Apply</button>
-                </div>
-              )}
-            </div>
+            {/* Promo + guarantee in one card */}
+            <div className="co-card co-extras">
+              <div className="co-promo">
+                <h4 className="co-promo-title">Have a promo code?</h4>
+                {promoApplied ? (
+                  <div className="co-promo-success">
+                    <CheckIcon size={16} /> Code <strong>SAVE10</strong> applied · 10% off
+                    <button type="button" onClick={() => { setPromoApplied(false); setPromoCode(''); }}>Remove</button>
+                  </div>
+                ) : (
+                  <div className="co-promo-row">
+                    <input
+                      type="text"
+                      className="co-promo-input"
+                      placeholder='Try "SAVE10"'
+                      value={promoCode}
+                      onChange={e => setPromoCode(e.target.value)}
+                      onKeyDown={e => e.key === 'Enter' && handleApplyPromo()}
+                    />
+                    <button type="button" className="co-btn-outline" onClick={handleApplyPromo}>Apply</button>
+                  </div>
+                )}
+              </div>
 
-            <div className="co-guarantee">
-              <ShieldCheckIcon />
-              <div>
-                <p className="co-guarantee-title">30-Day Money Back Guarantee</p>
-                <p className="co-guarantee-sub">No questions asked returns on all orders</p>
+              <div className="co-guarantee">
+                <ShieldCheckIcon />
+                <div>
+                  <p className="co-guarantee-title">30-Day Money Back Guarantee</p>
+                  <p className="co-guarantee-sub">No questions asked returns on all orders</p>
+                </div>
               </div>
             </div>
 
@@ -957,7 +987,7 @@ const CheckoutPage = () => {
         </div>
       </div>
 
-      {/* ── BOTTOM BAR ── */}
+      {/* ── BOTTOM BAR (phones and tablets) ── */}
       <div className="co-bottom-bar">
         <button className="co-btn-back" onClick={() => navigate('/sales/crm/cart')}>
           <ArrowLeftIcon /> <span>Back to Cart</span>
@@ -994,12 +1024,13 @@ const CreditCardIcon = ({ className }) => (<svg className={className} width="17"
 const HelpIcon = ({ className }) => (<svg className={className} width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3M12 17h.01" /></svg>);
 const TagIcon = () => (<svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" style={{ flexShrink: 0 }}><path d="M20.59 13.41l-7.17 7.17a2 2 0 01-2.83 0L2 12V2h10l8.59 8.59a2 2 0 010 2.82z" /><line x1="7" y1="7" x2="7.01" y2="7" /></svg>);
 const ShieldIcon = ({ size = 24 }) => (<svg width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></svg>);
-const ShieldCheckIcon = () => (<svg width="32" height="32" fill="none" stroke="var(--co-primary)" strokeWidth="2" viewBox="0 0 24 24" style={{ flexShrink: 0 }}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /><path d="M9 12l2 2 4-4" /></svg>);
+const ShieldCheckIcon = () => (<svg width="28" height="28" fill="none" stroke="var(--co-primary)" strokeWidth="2" viewBox="0 0 24 24" style={{ flexShrink: 0 }}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /><path d="M9 12l2 2 4-4" /></svg>);
 const ArrowLeftIcon = () => (<svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7" /></svg>);
 const EyeIcon = ({ size = 16 }) => (
   <svg width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
     <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" />
   </svg>
 );
+const AppleIcon = () => (<svg className="co-pay-ic" width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701" /></svg>);
 
 export default CheckoutPage;
