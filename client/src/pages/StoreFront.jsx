@@ -12,6 +12,8 @@ import { CartIcon } from '../components/Shared/Icons';
 import InstallModal from '../components/Shared/InstallModal';
 import SeatCoverCard from '../components/Shared/SeatCoverCard';
 import CartStickyBar from '../components/Shared/CartStickyBar';
+import WrapCard, { WrapsPromo } from '../components/Shared/WrapCard';
+import WrapDetail from '../components/Shared/WrapDetail';
 
 const PALETTE = { bg: '#ffffff' };
 
@@ -309,6 +311,13 @@ const Storefront = () => {
               associations: p.style_extras?.associations || [],
               videoUrl: p.style_extras?.video_url || '',
               customFee: parseFloat(p.custom_base_fee) || 0,
+              coverage: String(p.wrap_coverage || '').trim(),
+              coverageLabel: p.wrap_coverage_label || 'Coverage',
+              colors: (() => {
+                try { const a = p.wrap_colors ? JSON.parse(p.wrap_colors) : []; return Array.isArray(a) ? a : []; }
+                catch { return []; }
+              })(),
+              priceUnit: p.wrap_price_unit || 'sq ft',
               printAreas: (p.print_areas || []).map(a => ({
                 id: a.id, label: a.label, view: a.view,
                 x: parseFloat(a.x), y: parseFloat(a.y), w: parseFloat(a.w), h: parseFloat(a.h),
@@ -540,7 +549,7 @@ const Storefront = () => {
     ));
   };
 
-    const removeInstallFromCartItem = (cartItemId) => {
+  const removeInstallFromCartItem = (cartItemId) => {
     setCart(prev => prev.map(i => {
       if (i.cartItemId !== cartItemId) return i;
       const next = { ...i, installPerCover: 0, installCovers: null, installIncluded: false };
@@ -612,6 +621,17 @@ const Storefront = () => {
     });
   };
 
+  const handleWrapAdd = (product, q) => {
+    const cartItemId = `wrap-${product.id}-${JSON.stringify(q)}`;
+    setCart(prev => prev.some(i => i.cartItemId === cartItemId) ? prev : [...prev, {
+      ...product, cartItemId, price: q.total, originalPrice: null, qty: 1, type: 'Wrap',
+      selectedColor: q.graphic,
+      selectedStitching: `${q.area} sq ft`,
+      selectedPattern: q.design,
+      wrapQuote: q,
+    }]);
+  };
+
   const viewingProduct = productId ? byId(productId) : null;
 
   const detailPackages = viewingProduct ? buildPackages(viewingProduct) : [];
@@ -662,15 +682,29 @@ const Storefront = () => {
     />
   );
 
-  const renderCard = (product) => kindOf(product) !== 'covers' ? renderDefaultCard(product) : (
-    <SeatCoverCard
-      key={product.id}
-      product={product}
-      wished={wishlist[product.id]}
-      onToggleWish={toggleWishlist}
-      onOpen={(id, color) => { if (color) writeSel(id, { color }); goToProduct(id); }}
-    />
-  );
+  const renderCard = (product) => {
+    const kind = kindOf(product);
+    if (kind === 'wraps') {
+      return (
+        <WrapCard
+          key={product.id}
+          product={product}
+          wished={wishlist[product.id]}
+          onToggleWish={toggleWishlist}
+          onOpen={goToProduct}
+        />
+      );
+    }
+    return kind !== 'covers' ? renderDefaultCard(product) : (
+      <SeatCoverCard
+        key={product.id}
+        product={product}
+        wished={wishlist[product.id]}
+        onToggleWish={toggleWishlist}
+        onOpen={(id, color) => { if (color) writeSel(id, { color }); goToProduct(id); }}
+      />
+    );
+  };
 
   const filterPanel = (
     <AdvanceFilters open={filtersOpen} onToggle={() => setFiltersOpen((o) => !o)} activeCount={activeCount}>
@@ -703,7 +737,15 @@ const Storefront = () => {
         wishlistItems={wishlistItems} toggleWishlist={toggleWishlist} goToProduct={goToProduct}
       />
 
-      {viewingProduct ? (
+      {viewingProduct && kindOf(viewingProduct) === 'wraps' ? (
+        <WrapDetail
+          key={viewingProduct.id}
+          product={viewingProduct}
+          onBack={goHome}
+          onAdd={(q) => handleWrapAdd(viewingProduct, q)}
+          onBuyNow={(q) => { handleWrapAdd(viewingProduct, q); goToCart(); }}
+        />
+      ) : viewingProduct ? (
         // ── PRODUCT DETAIL PAGE ──
         <ProductDetail
           product={viewingProduct}
@@ -754,7 +796,7 @@ const Storefront = () => {
         // ── MAIN STOREFRONT LIST VIEW ──
         <div className="container">
           <StoreTabs active={activeTab} onChange={handleTabChange} />
-          <PromoBanner />
+          {activeTab === 'wraps' ? <WrapsPromo /> : <PromoBanner />}
 
           {activeTab === 'apparel' ? (
             <>
@@ -767,7 +809,9 @@ const Storefront = () => {
               {filterPanel}
 
               <div className="sf-results" ref={resultsRef}>
-                <span className="sf-count">{filteredProducts.length} product{filteredProducts.length === 1 ? '' : 's'} found</span>
+                <span className="sf-count">
+                  {filteredProducts.length} {activeTab === 'wraps' ? 'result' : 'product'}{filteredProducts.length === 1 ? '' : 's'} found
+                </span>
                 {hasApplied && <button type="button" className="sf-clear" onClick={clearFilters}>Clear filters</button>}
                 <label className="sf-sort">
                   Sort by:
@@ -783,7 +827,7 @@ const Storefront = () => {
                 </label>
               </div>
 
-              <div className={`product-grid ${activeTab === 'covers' || activeTab === 'all' ? 'scc-grid' : ''}`}>
+              <div className={activeTab === 'wraps' ? 'wc-grid' : `product-grid ${activeTab === 'covers' || activeTab === 'all' ? 'scc-grid' : ''}`}>
                 {isLoading ? (
                   <div style={{ padding: '40px', width: '100%', textAlign: 'center', gridColumn: '1 / -1', color: '#6b7280' }}>
                     Loading products…
@@ -813,7 +857,7 @@ const Storefront = () => {
         </div>
       )}
 
-      {cartCount > 0 && !barHidden && (
+      {cartCount > 0 && !barHidden && !(viewingProduct && kindOf(viewingProduct) === 'wraps') && (
         <CartStickyBar
           cart={cart} cartCount={cartCount} cartTotal={cartTotal}
           membershipFee={MEMBERSHIP_FEE}
@@ -824,7 +868,7 @@ const Storefront = () => {
           onQty={changeCartItemQty}
         />
       )}
-            {barItem && (() => {
+      {barItem && (() => {
         const unit = barItem.member && barItem.pkgMemberPrice != null ? barItem.pkgMemberPrice : barItem.pkgPrice;
         const labels = [...new Set((barItem.embroidery?.placements || []).map(p => p.label).filter(Boolean))].join(', ');
         return (

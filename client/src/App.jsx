@@ -6,8 +6,7 @@ import InvoicesPage from './pages/crm/InvoicesPage';
 import CreateInvoicePage from './pages/crm/CreateInvoicePage';
 import LoginPage from './pages/crm/LoginPage';
 import Storefront from './pages/StoreFront';
-import CheckoutPage from './pages/CheckoutPage';
-import CartPage from './pages/CartPage';
+import CartCheckoutPage from './pages/CartCheckoutPage';
 import OrderSuccessPage from './pages/OrderSuccessPage';
 import InvoiceGateway from './pages/InvoiceGateway';
 import FollowUpsPage from './pages/crm/FollowUpsPage';
@@ -77,12 +76,12 @@ function App() {
 
         <Route 
           path="/sales/crm/cart" 
-          element={<CartPage />} 
+          element={<CartCheckoutPage/>} 
         />
 
         <Route 
           path="/sales/crm/checkout" 
-          element={<CheckoutPage />} 
+          element={<CartCheckoutPage />} 
         />
 
         <Route 

@@ -73,7 +73,7 @@ const CartStickyBar = ({ cart, cartCount, cartTotal, membershipFee, onViewCart, 
             <div className="cbar-tile logo">
               <i className="cbar-check">✓</i>
               <div>
-                <b><em>{emb.title}</em></b>
+                <b><em>{covers} Embroidered {covers === 1 ? 'Logo' : 'Logos'} Added</em></b>
                 <p>
                   <button type="button" onClick={() => toggle('emb')}>{panel === 'emb' ? 'Hide' : 'View'}</button>
                   <button type="button" onClick={() => onUploadLogo(last)}>Edit</button>
@@ -91,8 +91,9 @@ const CartStickyBar = ({ cart, cartCount, cartTotal, membershipFee, onViewCart, 
 
           {isCover && (last.installIncluded ? (
             <div className="cbar-tile install">
+              <i className="cbar-check">✓</i>
               <div>
-                <b>Install for<br />{covers} covers</b>
+                <b>{covers} Seat Cover Installation Added</b>
                 <p>
                   <button type="button" onClick={() => toggle('install')}>{panel === 'install' ? 'Hide' : 'View'}</button>
                   {installRate > 0 && <button type="button" onClick={() => onInstall(last)}>Edit</button>}
